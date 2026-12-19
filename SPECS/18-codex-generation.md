@@ -61,7 +61,7 @@ It also applies the compact responsibility naming filter. Canonical JSON and
 the provider-neutral result schema are unchanged.
 
 A locally invalid Codex plan gets one bounded repair under the original shared
-deadline. The next prompt contains that exact rejected candidate in an explicit
+deadline. Except for `root_count`, the next prompt contains the exact rejected candidate in an explicit
 `untrusted_rejected_plan` data block, a closed error code, a sanitized node or
 relation field address, and the source-ID catalog. Trusted instructions ask the
 model to preserve supported content outside the correction. The response is a
@@ -76,6 +76,17 @@ An empty candidate side stays empty even when the request supplies sources for
 that side; both the provider grammar and local guard enforce this boundary.
 It establishes no cross-map identity and does not disambiguate repeated roles.
 No extra retry or automatic normalization of refs, parents or names is introduced.
+
+For `root_count`, send a compact inventory of the rejected nodes, their
+responsibilities, existing parents, reasons and any unambiguous authored paths.
+The second response binds the exact rejected plan digest. On each side with
+multiple roots it specifies a parent or null once for each existing root.
+A nonempty side without roots permits promoting one node to a root.
+The local adapter checks the digest, sides, IDs, counts and closed fields,
+applies the patch to a copy, then validates the entire plan as usual.
+No owner is chosen automatically. Insufficient grounding or an invalid edit
+can still end the run without a preview. The receipt distinguishes the
+wire `root_patch_digest` from the resulting `plan_digest`.
 
 Relation owner, duplicate-ref and wrong-side-ref errors retain their row/field
 address instead of collapsing into `invalid_plan`. The Codex grammar couples

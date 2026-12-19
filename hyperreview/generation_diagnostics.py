@@ -43,7 +43,9 @@ class Capture:
         if index > 2:
             raise StorageError("Generation diagnostic attempt limit")
         self._write(f"candidate-{index}.json", candidate)
+        is_patch = index == 2 and self.attempts[0].get("code") == "root_count"
         self.attempts.append({"index": index, "plan_digest": intake.digest(candidate),
+                              **({"wire_kind": "root_patch"} if is_patch else {}),
                               "provider_schema_sha256": schema_digest,
                               "input_tokens": tokens[0] if tokens else None,
                               "output_tokens": tokens[1] if tokens else None})

@@ -86,11 +86,19 @@ no review or approval was produced and that a tool failure must not block merge.
 Only after confirming this reply does the controller resolve the exact journaled
 thread. Its terminal gate status is `failed_released`, completion outcome remains
 `failed`, and the preview job retains its failure code. No preview is published,
-no inference is replayed, and no earlier gates are released by this failure.
-A stale analysis keeps its gate open until an eligible replacement review succeeds.
-Successful current-revision analysis may release earlier automatic gates for the
-same PR after verifying each journaled root and ownership. Manual gates and
-other people's discussions are outside this authority.
+and no inference is replayed. If an initial validation issue was recorded,
+the failure reply includes its closed code and a sanitized final failure code.
+These values come from the preview journal so recovery works after diagnostic
+expiry. Jobs without a recorded issue retain their original reply text.
+
+Only the latest automatic gate in journal insertion order can retire older
+gates on the same PR under the same grant and account. A committed success
+can release earlier automatic gates. A committed `failed_released` can release
+only an earlier `stale` preview on a different base or head. Its distinct
+`replacement_failed` notice explicitly disclaims review and approval.
+The controller rechecks the replacement's current PR revisions, eligibility,
+and the earlier thread's ownership and root binding before remote writes.
+Manual gates and other people's discussions are outside this authority.
 
 Thread completion is separate from the model execution journal. A completion
 write/read failure cannot change a completed preview into a failed generation

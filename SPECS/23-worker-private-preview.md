@@ -88,8 +88,11 @@ Seatbelt + bounded OpenAI CONNECT proxy. GitHub credentials remain in the broker
 Unsupported platforms/isolation/login failures stop. Login refresh remains
 outside the read-only login boundary; see [the isolation contract](18-codex-generation.md).
 The configured shared deadline covers pin checks, model generation, compiler
-work and rendering. Generation uses at most 120 seconds; compilation uses the
-remaining whole-second budget, at most 120 seconds. Deadline expiry is terminal.
+work and rendering. After preflight, keep one sixth of the remaining whole
+seconds (rounded down, at least one and at most 30) for compilation and rendering.
+Generation shares up to 240 seconds between at most two calls, each capped at
+120 seconds. With 179 whole seconds left, generation gets 150 seconds in total.
+Compilation uses the remaining whole seconds, at most 120. Deadline expiry is terminal.
 
 A successful private UUID bundle under the worker's `previews/` contains the
 usual paired `.hc`, IR, diff, request/result, compiler/generation receipts,
@@ -99,6 +102,10 @@ manifest before presenting a preview; it does not infer again or contact GitHub.
 It lists at most 32 current-settings previews with their last revision-check
 time. The bundle is suitable for later ordinary tracking and human assessment;
 it is not a publication authorization or a claim of semantic correctness.
+
+For a root repair, the private second candidate is the wire patch. Its
+diagnostic attempt has `wire_kind=root_patch` and the diagnostic `plan_digest`
+hashes that received object. The validated bundle contains the full repaired plan.
 
 Each generation job also journals a separate private diagnostic UUID. It retains
 exact request/evidence, pinned options/runtime identity, up to two canonically encoded candidate JSON

@@ -17,6 +17,7 @@ import time
 from urllib.parse import urlparse
 
 from . import intake
+from .gate_replacement import MayRetireGate, Replacement
 
 
 class GateError(Exception):
@@ -657,7 +658,7 @@ def ensure(db, root, config, task, job, api_factory=None):
             raise
 
 
-def _reply_body(record, outcome):
+def _reply_body(record, outcome, *, db=None):
     marker = f"{_REPLY_PREFIX}{record['job']}:{outcome} -->"
     if outcome == "preview_ready":
         message = "HyperReview analysis completed and a validated preview is available. The review summary is published after its publication checks."
@@ -665,8 +666,16 @@ def _reply_body(record, outcome):
         message = "This HyperReview analysis no longer matches the pull request revisions. It cannot release the review gate."
     elif outcome == "replacement_completed":
         message = "A newer HyperReview analysis for this pull request completed successfully. This earlier review gate can be released."
+    elif outcome == "replacement_failed":
+        message = "The newer HyperReview analysis failed. No review or approval was produced. This obsolete automatic thread is being closed."
     elif outcome == "failed_released":
         message = "HyperReview analysis failed before completion. No review or approval was produced. This automatic review thread is being closed so the tool failure does not block merging."
+        if db is not None:
+            from .worker_generation import public_failure_detail
+            preview = db.execute("SELECT first_issue,failure_code FROM preview_jobs WHERE job=? AND state='failed'",
+                                 (record["job"],)).fetchone()
+            if preview is not None:
+                message += public_failure_detail(*preview)
     else:
         message = "This HyperReview analysis failed before completion. The failure does not release the review gate."
     return f"{marker}\n{message}"
@@ -687,7 +696,7 @@ def _find_reply(record, api, body, marker):
 
 
 def _reply_once(db, record, api, outcome):
-    body = _reply_body(record, outcome)
+    body = _reply_body(record, outcome, db=db)
     marker = f"{_REPLY_PREFIX}{record['job']}:{outcome} -->"
     found = _find_reply(record, api, body, marker)
     if found:
@@ -736,8 +745,9 @@ def _resolve(db, record, *, superseded=False, outcome="preview_ready"):
     if thread.get("id") != record["thread_id"] or thread.get("isResolved") is not True:
         _fail("review_gate_write_uncertain")
     terminal_status = "failed_released" if outcome == "failed" else "completed"
+    replacement = "replacement_failed" if outcome == "failed" else "replacement_completed"
     _set(db, record["job"], status="superseded" if superseded else terminal_status,
-         completion_outcome="replacement_completed" if superseded else outcome,
+         completion_outcome=replacement if superseded else outcome,
          failure_code=None)
 
 
@@ -747,7 +757,7 @@ def _mark_resolved_after_recovery(db, record, api, *, outcome="preview_ready"):
     marker = f"{_REPLY_PREFIX}{record['job']}:{reply_outcome} -->"
     matches = [item for item in _comments(api, record["repository"], record["pr"])
                if item.get("user") == record["account"] and marker in item.get("body", "")]
-    expected = _reply_body(record, reply_outcome)
+    expected = _reply_body(record, reply_outcome, db=db)
     if (len(matches) != 1 or matches[0].get("body") != expected
             or matches[0].get("in_reply_to_id") != record["comment_id"]):
         _fail("review_gate_binding_changed")
@@ -761,24 +771,49 @@ def _mark_resolved_after_recovery(db, record, api, *, outcome="preview_ready"):
     return record["url"]
 
 
+def _replacements(db, job):
+    # Gate rows are appended under the worker lock. updated_at changes during
+    # recovery, so it cannot tell an earlier gate from a pending newer one.
+    rows = db.execute("""
+        SELECT g.*, j.state AS preview_state, old.job AS old_job,
+               prior.state AS old_preview, old.superseded_by AS old_replacement,
+               (old.head_sha != g.head_sha OR old.base_sha != g.base_sha) AS changed
+        FROM automatic_review_gates g
+        JOIN preview_jobs j ON j.job=g.job AND j.candidate=g.candidate
+        JOIN automatic_review_gates old ON old.repository=g.repository AND old.pr=g.pr
+            AND old.rowid<g.rowid AND old.account=g.account AND old.grant_digest=g.grant_digest
+        JOIN preview_jobs prior ON prior.job=old.job AND prior.candidate=old.candidate
+        WHERE g.job=? AND old.status NOT IN ('completed','superseded','failed_released')
+          AND NOT EXISTS (SELECT 1 FROM automatic_review_gates newer
+              WHERE newer.repository=g.repository AND newer.pr=g.pr AND newer.rowid>g.rowid)
+        """, (job,))
+    policy = MayRetireGate()
+    for row in rows:
+        facts = Replacement(row["status"], row["completion_outcome"], row["preview_state"],
+                            row["old_preview"], bool(row["changed"]))
+        if policy.is_satisfied_by(facts):
+            yield row
+
+
 def _schedule_older(db, record):
     # Scheduling is local and durable; later ticks finish one older thread each.
-    with db:
-        db.execute("UPDATE automatic_review_gates SET status='superseding',superseded_by=?,"
-                   " recovery_attempts=0,updated_at=? WHERE repository=? AND pr=? AND job!=?"
-                   " AND status NOT IN ('completed','superseded','failed_released')"
-                   " AND (superseded_by IS NULL OR superseded_by!=?)",
-                   (record["job"], int(time.time()), record["repository"], record["pr"],
-                    record["job"], record["job"]))
+    targets = [(record["job"], int(time.time()), row["old_job"])
+               for row in _replacements(db, record["job"]) if row["old_replacement"] != record["job"]]
+    if targets:
+        with db:
+            db.executemany("UPDATE automatic_review_gates SET status='superseding',superseded_by=?,"
+                           " recovery_attempts=0,updated_at=? WHERE job=?", targets)
+    return bool(targets)
 
 
 def _finish_older(db, record, config, api):
-    current = db.execute("SELECT g.* FROM automatic_review_gates g JOIN preview_jobs j ON j.job=g.job"
-                         " WHERE g.job=? AND g.status='completed' AND j.state='preview_ready'",
-                         (record["superseded_by"],)).fetchone()
+    current = next((r for r in _replacements(db, record["superseded_by"])
+                    if r["old_job"] == record["job"]), None)
     if current is None:
         _fail("review_gate_preview_not_committed")
+    _authorized(record, config)
     _authorized(current, config)
+    replacement = "replacement_failed" if current["preview_state"] == "failed" else "replacement_completed"
     if (record["repository"], record["pr"]) != (current["repository"], current["pr"]):
         _fail("review_gate_binding_changed")
     task = {key: current[key] for key in ("candidate", "repository", "pr", "base_sha", "head_sha")}
@@ -796,15 +831,15 @@ def _finish_older(db, record, config, api):
     if resolved:
         from .gate_refresh import enqueue
         enqueue(db, config, record)
-        _set(db, record["job"], status="superseded", completion_outcome="replacement_completed", failure_code=None)
+        _set(db, record["job"], status="superseded", completion_outcome=replacement, failure_code=None)
         return
-    _reply_once(db, record, api, "replacement_completed")
+    _reply_once(db, record, api, replacement)
     record = db.execute("SELECT * FROM automatic_review_gates WHERE job=?", (record["job"],)).fetchone()
     _fresh(api, task)
     _bound_thread(record, api, allow_outdated=True)
     from .gate_refresh import enqueue
     enqueue(db, config, record)
-    _resolve(db, record, superseded=True)
+    _resolve(db, record, superseded=True, outcome=current["preview_state"])
 
 
 def complete(db, root, config, task, job, outcome, api_factory=None):
@@ -858,8 +893,7 @@ def complete(db, root, config, task, job, outcome, api_factory=None):
             from .gate_refresh import enqueue
             enqueue(db, config, record)
             url = _mark_resolved_after_recovery(db, record, api, outcome=normalized)
-            if normalized == "preview_ready":
-                _schedule_older(db, record)
+            _schedule_older(db, record)
             return url
         _fail("review_gate_binding_changed")
     try:
@@ -900,8 +934,7 @@ def complete(db, root, config, task, job, outcome, api_factory=None):
         enqueue(db, config, record)
         _resolve(db, record, outcome=normalized)
         record = db.execute("SELECT * FROM automatic_review_gates WHERE job=?", (job_id,)).fetchone()
-        if normalized == "preview_ready":
-            _schedule_older(db, record)
+        _schedule_older(db, record)
     return record["url"]
 
 
@@ -950,19 +983,12 @@ def reconcile(db, root, config, api_factory=None):
             row = item
             break
     if row is None:
-        # Resume supersession scheduling even if the current root was already
-        # committed completed before the process stopped. No remote effects here.
-        current = next((item for item in reversed(rows)
-                        if item["status"] == "completed" and item["preview_state"] == "preview_ready"
-                        and item["grant_digest"] == _grant(config)
-                        and db.execute("SELECT 1 FROM automatic_review_gates WHERE repository=? AND pr=?"
-                                       " AND job!=? AND status NOT IN ('completed','superseded','failed_released')"
-                                       " AND (superseded_by IS NULL OR superseded_by!=?) LIMIT 1",
-                                       (item["repository"], item["pr"], item["job"], item["job"])).fetchone()), None)
-        if current is None:
-            return {"reconciled": 0, "pending": 0}
-        _schedule_older(db, current)
-        return {"reconciled": 1, "pending": 1}
+        # Resume after a crash between terminal commit and local scheduling.
+        for current in reversed(rows):
+            if (current["status"] in ("completed", "failed_released")
+                    and current["grant_digest"] == _grant(config) and _schedule_older(db, current)):
+                return {"reconciled": 1, "pending": 1}
+        return {"reconciled": 0, "pending": 0}
     task = {"candidate": row["candidate"], "repository": row["repository"], "pr": row["pr"],
             "base_sha": row["base_sha"], "head_sha": row["head_sha"]}
     try:

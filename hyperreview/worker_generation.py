@@ -30,11 +30,13 @@ _FINGERPRINT_FILES = (
     "hyperreview/worker_generation.py",
     "hyperreview/worker_preview.py",
     "hyperreview/automatic_review_gate.py",
+    "hyperreview/gate_replacement.py",
     "hyperreview/gate_refresh.py",
     "hyperreview/worker.py",
     "hyperreview/local_provider.py",
     "hyperreview/storage.py",
     "hyperreview/codex_provider.py",
+    "hyperreview/root_repair.py",
     "hyperreview/generation_diagnostics.py",
     "hyperreview/codex_isolation.py",
     "hyperreview/egress_proxy.py",
@@ -60,14 +62,8 @@ def _fail(code):
     raise PreviewJobError(code)
 
 
-def _provider_failure(error):
-    """Classify known local diagnostics; never persist arbitrary error prose."""
-    from .codex_provider import CodexError
-    from .local_provider import _ISSUE_CODES
-    if type(error) is not CodexError:
-        return "generation_failed"
-    message = str(error)
-    known = {
+def _provider_codes():
+    return {
         "Codex CLI timed out": "codex_timeout",
         "Codex CLI preparation timed out": "codex_timeout",
         "Codex CLI could not be started": "codex_process_start_failed",
@@ -103,12 +99,35 @@ def _provider_failure(error):
         "Codex repair prompt exceeds 1 MiB": "codex_prompt_limit",
         "Codex generation failed": "codex_generation_failed",
     }
+
+
+def _provider_failure(error):
+    """Classify known local diagnostics; never persist arbitrary error prose."""
+    from .codex_provider import CodexError
+    from .local_provider import _ISSUE_CODES
+    if type(error) is not CodexError:
+        return "generation_failed"
+    message = str(error)
     prefix = "Codex result failed local validation (issue codes: "
     if message.startswith(prefix) and message.endswith(")"):
         issues = message[len(prefix):-1].split(", ")
         if 1 <= len(issues) <= 2 and all(issue in _ISSUE_CODES for issue in issues):
             return "codex_plan_rejected_" + "_".join(issues)
-    return known.get(message, "generation_failed")
+    return _provider_codes().get(message, "generation_failed")
+
+
+def public_failure_detail(first_issue, failure):
+    """Legacy jobs lack first_issue and must keep their exact original reply."""
+    from .local_provider import _ISSUE_CODES
+    if first_issue not in _ISSUE_CODES:
+        return ""
+    if failure in _provider_codes().values() or failure in ("generation_failed", "compilation_failed"):
+        terminal = failure
+    elif failure and failure.startswith("codex_plan_rejected_"):
+        terminal = "codex_plan_rejected"
+    else:
+        terminal = "preview_job_failed"
+    return f" Initial validation: `{first_issue}`. Final failure: `{terminal}`."
 
 
 def validate_options(options):
@@ -265,6 +284,13 @@ def run(evidence, request, options, *, diagnostics=None):
     return result
 
 
+def _model_budget(remaining):
+    # Preserve a compile/render reserve, even on small operator budgets.
+    seconds = int(remaining)
+    reserve = max(1, min(30, seconds // 6))
+    return min(240, seconds - reserve)
+
+
 def _run(evidence, request, options, *, diagnostics=None):
     """Generate and compile one preview; return bytes and never persist them."""
     validate_options(options)
@@ -288,20 +314,22 @@ def _run(evidence, request, options, *, diagnostics=None):
     compiler = Path(options["compiler"])
     _compiler_pin(compiler, options["compiler_sha256"], deadline)
     codex_config = _validate_native_codex(options, deadline)
-    remaining = deadline - time.monotonic()
-    model_budget = min(120, int(remaining) - 1)
+    try:
+        runtime_before = runtime_fingerprint()
+    except OSError:
+        _fail("generation_failed")
+    model_budget = _model_budget(deadline - time.monotonic())
     if model_budget < 1:
         _fail("codex_preflight_failed")
     codex_config = codex_config.__class__(
         model=codex_config.model, reasoning_effort=codex_config.reasoning_effort,
-        executable=codex_config.executable, timeout_seconds=model_budget,
+        executable=codex_config.executable, timeout_seconds=model_budget, attempt_limit_seconds=120,
         allow_cloud_source=True, isolate_process=True,
         expected_executable_sha256=options["codex_sha256"],
     )
 
     try:
         from .codex_provider import CodexError, generate
-        runtime_before = runtime_fingerprint()
         generated = generate(request, codex_config, **({"diagnostics": diagnostics} if diagnostics is not None else {}))
     except Exception as error:
         # Provider diagnostics can contain request material; expose only a stable code.

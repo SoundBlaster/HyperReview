@@ -16,7 +16,7 @@ import tempfile
 import time
 from typing import Optional
 
-from . import intake, model_contract, source_analysis
+from . import intake, model_contract, root_repair, source_analysis
 from .codex_isolation import IsolationError
 from .composition_plan import CompositionPlanError, plan_schema, to_result, require_current_provider_plan
 from .local_provider import (
@@ -68,6 +68,7 @@ class CodexConfig:
     allow_cloud_source: bool = False
     isolate_process: bool = False
     expected_executable_sha256: Optional[str] = None
+    attempt_limit_seconds: Optional[int] = None
 
 
 def _require(condition, message):
@@ -92,6 +93,9 @@ def _validate_config(config):
              "Codex reasoning effort is invalid")
     _require(type(config.timeout_seconds) is int and 1 <= config.timeout_seconds <= 300,
              "Codex timeout must be an integer from 1 through 300")
+    _require(config.attempt_limit_seconds is None or
+             (type(config.attempt_limit_seconds) is int and 1 <= config.attempt_limit_seconds <= 300),
+             "Codex attempt limit must be an integer from 1 through 300")
     _require(config.executable is None or (type(config.executable) is str
              and 1 <= len(config.executable) <= 4096
              and not any(ord(ch) < 32 or ord(ch) == 127 for ch in config.executable)),
@@ -623,6 +627,7 @@ def generate(request, config, *, diagnostics=None):
     _require(time.monotonic() < deadline, "Codex CLI preparation timed out")
     audit_attempts = []
     repair_errors = []
+    forest = None
     token_counts = None
     result = None
     plan = None
@@ -640,14 +645,20 @@ def generate(request, config, *, diagnostics=None):
                 image_feature = _image_feature(executable, workdir, deadline, isolation)
                 for attempt in range(2):
                     attempt_started = time.monotonic()
+                    attempt_deadline = min(deadline, attempt_started + (
+                        config.attempt_limit_seconds or config.timeout_seconds))
                     candidate, attempt_tokens, disabled_code_mode_reported = _one_attempt(
-                        executable, executable_sha256, config, attempt_schema, prompt, workdir, deadline, image_feature, isolation)
+                        executable, executable_sha256, config, attempt_schema, prompt, workdir,
+                        attempt_deadline, image_feature, isolation)
                     if diagnostics is not None:
                         diagnostics.candidate(candidate, attempt_tokens, intake.digest(attempt_schema))
+                    _require(time.monotonic() < attempt_deadline, "Codex CLI timed out")
                     candidate_digest = intake.digest(candidate)
                     try:
+                        if forest is not None:
+                            candidate = root_repair.apply(forest, candidate)
                         require_current_provider_plan(candidate)
-                        if attempt > 0:
+                        if attempt > 0 and forest is None:
                             _check_repair_scope(candidate, attempt_schema)
                         result = to_result(candidate, request)
                     except (CompositionPlanError, model_contract.ContractError) as error:
@@ -669,8 +680,15 @@ def generate(request, config, *, diagnostics=None):
                             "output_tokens": attempt_tokens[1] if attempt_tokens else None,
                             "elapsed_ms": max(0, int((time.monotonic() - attempt_started) * 1000)),
                         })
-                        attempt_schema = _repair_schema(schema, request, candidate, code)
-                        prompt = _prompt(request, comparison_content, (code, location, attempt_schema), candidate)
+                        if code == "root_count":
+                            forest = candidate
+                            attempt_schema, prompt = root_repair.request(
+                                forest, _authored_owner_paths(request, forest))
+                        else:
+                            attempt_schema = _repair_schema(schema, request, candidate, code)
+                            prompt = _prompt(request, comparison_content, (code, location, attempt_schema), candidate)
+                        _require(len(_wire_bytes(attempt_schema)) <= MAX_SCHEMA_BYTES,
+                                 "Codex output schema exceeds 1 MiB")
                         _require(len(prompt.encode("utf-8")) <= MAX_REQUEST_BYTES,
                                  "Codex repair prompt exceeds 1 MiB")
                         continue
@@ -678,7 +696,8 @@ def generate(request, config, *, diagnostics=None):
                     plan = candidate
                     token_counts = attempt_tokens
                     audit_attempts.append({
-                        "plan_digest": candidate_digest,
+                        "plan_digest": intake.digest(plan),
+                        **({"root_patch_digest": candidate_digest} if forest is not None else {}),
                         "provider_schema_sha256": intake.digest(attempt_schema),
                         "disabled_code_mode_reported": disabled_code_mode_reported,
                         "input_tokens": attempt_tokens[0] if attempt_tokens else None,

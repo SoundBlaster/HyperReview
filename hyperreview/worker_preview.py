@@ -39,12 +39,21 @@ def _setup(db):
     if "diagnostic" not in columns:
         with db:
             db.execute("ALTER TABLE preview_jobs ADD COLUMN diagnostic TEXT")
+    if "first_issue" not in columns:
+        with db:
+            db.execute("ALTER TABLE preview_jobs ADD COLUMN first_issue TEXT")
 
 
-def _transition(db, job, state, now, code=None):
+def _transition(db, job, state, now, code=None, *, diagnostics=None):
+    first_issue = None
+    if state == "failed" and diagnostics is not None and diagnostics.attempts:
+        from .local_provider import _ISSUE_CODES
+        issue = diagnostics.attempts[0].get("code")
+        if type(issue) is str and issue in _ISSUE_CODES:
+            first_issue = issue
     with db:
-        db.execute("UPDATE preview_jobs SET state=?,updated_at=?,failure_code=? WHERE job=?",
-                   (state, now, code, job))
+        db.execute("UPDATE preview_jobs SET state=?,updated_at=?,failure_code=?,first_issue=? WHERE job=?",
+                   (state, now, code, first_issue, job))
         db.execute("INSERT INTO preview_events VALUES (?,?,?,?)", (job, state, now, code))
 
 
@@ -180,6 +189,7 @@ def process_one(db, config, root, api, now, *, observation_factory=None, gate_fa
         _transition(db, job, "failed", now, "review_gate_attempts_exhausted")
         base.update(_finish_gate(db, root, config, selected, job, "failed", gate_factory))
         return {**base, "status": "preview_failed", "failure_code": "review_gate_attempts_exhausted"}
+    diagnostics = None
     try:
         worker._require(worker._retained_handoff(root, selected), "Intake handoff is unavailable")
         if gate_active:
@@ -256,7 +266,7 @@ def process_one(db, config, root, api, now, *, observation_factory=None, gate_fa
             _transition(db, job, "queued", int(time.time()), code)
             return {**base, "status": "review_gate_retry_pending", "failure_code": code,
                     "retry_after": retry_after}
-    _transition(db, job, "failed", int(time.time()), code)
+    _transition(db, job, "failed", int(time.time()), code, diagnostics=diagnostics)
     base.update(_finish_gate(db, root, config, selected, job, "failed", gate_factory))
     return {**base, "status": "preview_failed", "failure_code": code}
 

@@ -70,6 +70,18 @@ class DeclarativeFactsTests(unittest.TestCase):
             self.extract(raw=blob, sha=hashlib.sha256(blob).hexdigest())
         self.assertEqual(str(secret.exception), "sensitive_content")
 
+    def test_escaped_secrets_in_keys_and_unselected_values_are_rejected(self):
+        for insert in (b'"note":"\\u0067hp_abcdefgh",', b'"api_\\u0074oken":"x",',
+                       b'"nested":{"items":["\\u0067hp_abcdefgh"]},'):
+            blob = self.raw.replace(b'{', b'{' + insert, 1)
+            with self.subTest(insert=insert), self.assertRaises(DeclarativeEvidenceError) as error:
+                self.extract(raw=blob, sha=hashlib.sha256(blob).hexdigest())
+            self.assertEqual(error.exception.code, "sensitive_content")
+        blob = self.raw.replace(b'user_intent::0244-product-graph-lenses', b'\\u0067hp_abcdefgh')
+        with self.assertRaises(DeclarativeEvidenceError) as error:
+            self.extract(raw=blob, sha=hashlib.sha256(blob).hexdigest())
+        self.assertEqual(error.exception.code, "sensitive_content")
+
     def test_path_policy_cannot_be_bypassed_by_grant(self):
         for path in (".codex/agent.json", "secrets/data.json", "mcp.json", "a/../node.json"):
             with self.subTest(path=path), self.assertRaises(DeclarativeEvidenceError):

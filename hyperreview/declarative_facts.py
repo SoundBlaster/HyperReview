@@ -90,6 +90,23 @@ def _check_depth(text):
                 _reject("invalid_document")
 
 
+def _reject_sensitive_decoded(document):
+    # Scan every decoded key and value, including unselected fields. JSON
+    # escapes can otherwise hide a known secret from the raw-text scan.
+    pending = [document]
+    while pending:
+        value = pending.pop()
+        if type(value) is dict:
+            pending.extend(value.keys())
+            pending.extend(value.values())
+        elif type(value) is list:
+            pending.extend(value)
+        elif type(value) is str:
+            if (configuration_evidence._SECRET_KEY.search(value)
+                    or configuration_evidence.contains_sensitive_content(value)):
+                _reject("sensitive_content")
+
+
 def _pointer(document, pointer):
     if type(pointer) is not str or not pointer.startswith("/") or len(pointer) > 512:
         _reject("invalid_grant")
@@ -128,6 +145,7 @@ def extract(blob, *, path, revision, side, expected_sha256, grant):
         _check_depth(text)
         document = json.loads(text, object_pairs_hook=_unique_object,
                               parse_constant=lambda _: _reject("invalid_document"))
+        _reject_sensitive_decoded(document)
         facts = []
         for rule in grant.rules:
             if (type(rule) is not RelationRule or type(rule.permitted_predicates) is not tuple

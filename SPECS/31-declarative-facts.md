@@ -20,7 +20,8 @@ value are assertions supplied by that caller; this function does not verify Git.
 The function checks the supplied SHA-256 against the input bytes, rejects unsafe,
 operator and sensitive paths, limits input to 64 KiB, limits JSON nesting to 32
 and rules to 32, and rejects duplicate keys, nonstandard numeric constants,
-invalid UTF-8 and recognized sensitive content. It reads only explicitly
+invalid UTF-8 and recognized sensitive content in both serialized text and all
+decoded keys and strings. It reads only explicitly
 selected values and emits identifier-shaped scalars; it never returns source
 text. Any invalid or missing selection rejects the whole result. Stable sanitized
 error codes distinguish missing fields, hash mismatches, sensitive content,

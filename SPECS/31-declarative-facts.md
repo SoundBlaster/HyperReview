@@ -88,3 +88,7 @@ of operator authorization. Compare it with the separately retained private
 config. Source bytes are not retained in the declarative entry. A filtered path
 can still appear as `unsupported_format` in the model request because only the
 separate field-granted evidence was collected; it was not granted as raw source.
+When the evidence budget cannot fit even an individual omission entry, intake
+continues and sets `scope.declarative_evidence_limited` to `true`; the preview
+reports that some granted evidence was omitted. A missing entry must not be
+interpreted as an absence of declarations.

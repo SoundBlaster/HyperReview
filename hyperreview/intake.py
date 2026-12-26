@@ -574,6 +574,7 @@ def _collect(repo, number, api=None, *, historical=False, declarative_grants=Non
                   "rename_hints": "possibly_incomplete" if len(files) >= 300 else "compare_api",
                   "surrounding_files": "bounded_hypercode_and_one_hop_literal_references",
                   "context_inventory_limited": False,
+                  "declarative_evidence_limited": False,
                   "pr_authored_text": "not_collected",
                   "behavior": "not_executed", "secret_detection": "known_patterns_and_path_filters_not_a_content_guarantee",
                   "commit_status_contexts": "not_collected"},
@@ -757,10 +758,14 @@ def _collect(repo, number, api=None, *, historical=False, declarative_grants=Non
             pack["declarative_evidence"] = []
             for record in records:
                 pack["declarative_evidence"].append(record)
-                if len(encoded(pack)) > MAX_BYTES and record["facts"]:
+                if len(encoded(pack)) + 128 > MAX_BYTES and record["facts"]:
                     record.update(status="omitted", reason="encoded_evidence_byte_limit",
                                   git_blob_sha=None, content_sha256=None, facts=[])
-            _bound_evidence(pack)
+                if len(encoded(pack)) + 128 > MAX_BYTES:
+                    pack["declarative_evidence"].pop()
+                    pack["scope"]["declarative_evidence_limited"] = True
+            if not pack["declarative_evidence"]:
+                del pack["declarative_evidence"]
     try:
         checks = api.get(f"repos/{repo}/commits/{pr['head_sha']}/check-runs?per_page=100",
                          "{total_count,check_runs:[.check_runs[]|{id,name,status,conclusion,head_sha}]}")
@@ -827,6 +832,8 @@ def preview(pack):
         rows.append(json.dumps({"path": path, "status": item["status"],
                                 "included_sides": len(item["sources"]), "omissions": reasons}))
     rows += ["```"]
+    if pack["scope"].get("declarative_evidence_limited", False):
+        rows += ["", "Some operator-granted declarative evidence was omitted due to the evidence byte limit."]
     if pack.get("declarative_evidence"):
         rows += ["", "## Operator-granted declarative evidence", "",
                  "Declarations from verified blobs; not observed behavior or verified references.",

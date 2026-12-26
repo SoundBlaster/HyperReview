@@ -58,6 +58,24 @@ class DeclaredGitHub(FakeGitHub):
 
 
 class DeclarativeIntakeTests(unittest.TestCase):
+    def test_many_omissions_cannot_overflow_inventory_metadata(self):
+        class ManyChanges(FakeGitHub):
+            def get(self, endpoint, query="."):
+                if "/git/trees/" in endpoint:
+                    return {"truncated": False, "tree": [] if BASE in endpoint else [
+                        {"path": f"src/{i:04d}-" + "x" * 110 + ".bin", "mode": "100644",
+                         "type": "blob", "sha": self.sha, "size": len(self.raw)}
+                        for i in range(901)]}
+                return super().get(endpoint, query)
+
+        grants = [grant(path=f"missing/{i}-" + "z" * 950 + ".json") for i in range(8)]
+        baseline = intake.collect(REPO, 761, ManyChanges())
+        pack = intake.collect(REPO, 761, ManyChanges(), declarative_grants=grants)
+        self.assertEqual(len(baseline["files"]), len(pack["files"]))
+        self.assertTrue(pack["scope"]["declarative_evidence_limited"])
+        self.assertLessEqual(len(intake.encoded(pack)), intake.MAX_BYTES)
+        self.assertIn("Some operator-granted declarative evidence was omitted", intake.preview(pack))
+
     def test_omission_metadata_rebalances_existing_source(self):
         api = FakeGitHub(raw=b"x" * 258650)
         pack = intake.collect(REPO, 761, api, declarative_grants=[grant(path="absent.json")])

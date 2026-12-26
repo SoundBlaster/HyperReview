@@ -30,6 +30,8 @@ _FINGERPRINT_FILES = (
     "hyperreview/worker_generation.py",
     "hyperreview/worker_preview.py",
     "hyperreview/automatic_review_gate.py",
+    "hyperreview/declarative_intake.py",
+    "hyperreview/declarative_facts.py",
     "hyperreview/gate_replacement.py",
     "hyperreview/gate_refresh.py",
     "hyperreview/worker.py",

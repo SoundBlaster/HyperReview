@@ -561,6 +561,12 @@ The generated `com.hyperreview.preview` LaunchAgent is separate from the default
 intake-only service and requires reviewing its config before installation.
 See [configuration, limits and recovery](SPECS/23-worker-private-preview.md).
 
+For a pinned PR, an operator can opt in to field-level JSON relationship
+collection with `--declarative-grants ABS_PRIVATE_JSON` on `review`,
+`review-historical` or `worker-config`. This records selected declarations in
+private evidence after Git blob verification. They are not yet included in
+model requests or published reviews. See the [grant contract](SPECS/31-declarative-facts.md).
+
 ## Optional automatic comment publication
 
 Create a standing repository-scoped grant for an existing private-preview config:

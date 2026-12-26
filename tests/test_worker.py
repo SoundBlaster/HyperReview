@@ -86,6 +86,49 @@ class WorkerTests(unittest.TestCase):
             collect.assert_not_called()
         self.assertEqual(worker.status(self.config)["handoffs"][0]["bundle"], first["bundle"])
 
+    def test_explicit_declarative_grant_changes_candidate_and_is_bound_to_config(self):
+        from test_declarative_intake import grant
+        first = self.tick()
+        config = json.loads(self.config.read_text())
+        config["declarative_grants"] = [grant()]
+        self.config.write_text(json.dumps(config))
+        self.assertEqual(worker.load_config(self.config)["declarative_grants"], [grant()])
+        second = self.tick(10300)
+        self.assertEqual(second["status"], "request_prepared")
+        self.assertNotEqual(first["candidate"], second["candidate"])
+        evidence = json.loads((Path(second["bundle"]) / "evidence.json").read_text())
+        self.assertEqual(evidence["declarative_evidence"][0]["reason"], "not_in_change_inventory")
+
+    def test_declarative_grant_must_be_within_worker_repository_authority(self):
+        from test_declarative_intake import grant
+        config = json.loads(self.config.read_text())
+        config["declarative_grants"] = [{**grant(), "repository": "SoundBlaster/Hunter"}]
+        self.config.write_text(json.dumps(config))
+        with self.assertRaises(worker.WorkerError):
+            worker.load_config(self.config)
+
+    def test_worker_retains_granted_facts_without_passing_them_to_model(self):
+        from test_declarative_intake import DeclaredGitHub, grant
+
+        class DeclaredWorker(DeclaredGitHub):
+            def get(self, endpoint, query="."):
+                if "/pulls?" in endpoint:
+                    self.calls.append(endpoint)
+                    return [dict(PR)]
+                return super().get(endpoint, query)
+
+        config = json.loads(self.config.read_text())
+        config["declarative_grants"] = [grant()]
+        self.config.write_text(json.dumps(config))
+        outcome = self.tick(api=DeclaredWorker())
+        self.assertEqual(outcome["status"], "request_prepared")
+        bundle = Path(outcome["bundle"])
+        evidence = json.loads((bundle / "evidence.json").read_text())
+        request = json.loads((bundle / "request.json").read_text())
+        self.assertEqual(evidence["declarative_evidence"][0]["status"], "extracted")
+        self.assertNotIn("declarative_evidence", request)
+        self.assertNotIn("proposal::0244-product-graph-lenses", json.dumps(request))
+
     def test_reenabled_candidate_without_artifacts_retries_with_remaining_budget(self):
         self.tick()
         self.repositories(["SoundBlaster/SessionMonitor"])

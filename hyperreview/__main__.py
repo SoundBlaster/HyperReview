@@ -8,6 +8,16 @@ from .model_contract import ContractError, prepare_request
 from .storage import StorageError, read_json, write_bundle
 
 
+def _load_declarative_grants(path):
+    from .worker import WorkerError, _private_directory, _private_file
+    try:
+        grant_file = _private_file(path)
+        _private_directory(grant_file.parent)
+        return read_json(grant_file, max_bytes=16384)
+    except WorkerError as error:
+        raise IntakeError("Declarative grants require an owner-private file and directory") from error
+
+
 def main():
     parser = argparse.ArgumentParser(description="Prepare and validate local PR explanations.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -30,6 +40,8 @@ def main():
     worker_config.add_argument("--review-gate-repository", action="append")
     worker_config.add_argument("--gate-refresh-workflow", action="append", metavar="REPO=WORKFLOW@REF",
                                help="Authorize a repository workflow dispatch after gate closure")
+    worker_config.add_argument("--declarative-grants", type=Path,
+                               help="Owner-private JSON list of exact declarative intake grants")
     worker_config.add_argument("--review-gate-eta-seconds", type=int)
     worker_config.add_argument("--review-gate-state-root", type=Path)
     for name in ("worker-tick", "worker-run", "worker-status"):
@@ -62,6 +74,7 @@ def main():
     review.add_argument("--repo", required=True)
     review.add_argument("--pr", required=True, type=int)
     review.add_argument("--preview", action="store_true", required=True)
+    review.add_argument("--declarative-grants", type=Path)
     review.add_argument(
         "--output-root", type=Path,
         default=Path.home() / ".local/share/hyperreview/evidence",
@@ -72,6 +85,7 @@ def main():
     historical.add_argument("--repo", required=True)
     historical.add_argument("--pr", required=True, type=int)
     historical.add_argument("--preview", action="store_true", required=True)
+    historical.add_argument("--declarative-grants", type=Path)
     historical.add_argument(
         "--output-root", type=Path,
         default=Path.home() / ".local/share/hyperreview/evidence",
@@ -214,6 +228,9 @@ def main():
                     preview = None
                     review_gate = None
                     gate_refresh = None
+                    declared_grants = None
+                    if args.declarative_grants is not None:
+                        declared_grants = _load_declarative_grants(args.declarative_grants)
                     if args.authorize_review_gates:
                         if not args.private_preview or not args.review_gate_repository:
                             parser.error("Review gates require private preview and explicit repository grants")
@@ -257,7 +274,8 @@ def main():
                     destination = create_config(repositories=args.repo, state_root=state_root,
                                                 interval_seconds=args.interval_seconds,
                                                 output_root=args.output_root, preview=preview,
-                                                review_gate=review_gate, gate_refresh=gate_refresh)
+                                                review_gate=review_gate, gate_refresh=gate_refresh,
+                                                declarative_grants=declared_grants)
                     print(f"Worker config: {destination / 'config.json'}")
                     return 0
                 if args.command == "worker-launchd-plan":
@@ -506,8 +524,12 @@ def main():
             print(f"Included records: {len(request['sources'])}; omissions: {len(request['omissions'])}")
             print("Stage: request_prepared; no provider or tracking call made")
             return 0
-        pack = (collect_historical(args.repo, args.pr)
-                if args.command == "review-historical" else collect(args.repo, args.pr))
+        declared_grants = None
+        if args.declarative_grants is not None:
+            declared_grants = _load_declarative_grants(args.declarative_grants)
+        collector = collect_historical if args.command == "review-historical" else collect
+        pack = (collector(args.repo, args.pr) if declared_grants is None else
+                collector(args.repo, args.pr, declarative_grants=declared_grants))
         destination = save(pack, args.output_root)
     except (IntakeError, ContractError, StorageError, OSError, ValueError, KeyError, TypeError) as error:
         # API output and source text are never interpolated into diagnostics.

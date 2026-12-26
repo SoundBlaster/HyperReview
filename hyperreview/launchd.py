@@ -126,7 +126,8 @@ def write_launchd_plan(*, config_path: Path, python: Path, output_root: Path) ->
     plist_bytes = plistlib.dumps(plist, fmt=plistlib.FMT_XML, sort_keys=True)
     instructions = _installation_instructions(private_preview="preview" in loaded,
                                               review_gates="review_gate" in loaded,
-                                              gate_refresh="gate_refresh" in loaded)
+                                              gate_refresh="gate_refresh" in loaded,
+                                              declarative_grants="declarative_grants" in loaded)
     try:
         destination = write_bundle(
             {"agent.plist": plist_bytes, "installation.md": instructions}, output_root
@@ -136,7 +137,8 @@ def write_launchd_plan(*, config_path: Path, python: Path, output_root: Path) ->
     return destination
 
 
-def _installation_instructions(private_preview=False, review_gates=False, gate_refresh=False):
+def _installation_instructions(private_preview=False, review_gates=False, gate_refresh=False,
+                               declarative_grants=False):
     """Static instructions intentionally contain no input-controlled shell text."""
     instructions = b"""# HyperReview worker launchd plan
 
@@ -192,5 +194,8 @@ To re-enable it later, review the plist again, run `launchctl enable
     if gate_refresh:
         instructions += (b"\nThe config additionally authorizes dispatching specified repository workflows "
                          b"after owned review threads close. Review every workflow and ref before installation.\n")
+    if declarative_grants:
+        instructions += (b"\nThe config also permits reading selected JSON blobs and extracting granted fields. "
+                         b"Review every repository, PR, revision, path and field grant before installation.\n")
     instructions += b"\nThe service wakes every 30 seconds. The configured interval limits PR discovery, not ready queue work. One run collects at most one request and may immediately generate one preview under the existing grants and budgets.\n"
     return instructions

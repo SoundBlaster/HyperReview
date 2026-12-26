@@ -494,9 +494,12 @@ def _bound_evidence(pack):
         raise EvidenceLimitError("Evidence metadata exceeds the byte limit")
 
 
-def _collect(repo, number, api=None, *, historical=False):
+def _collect(repo, number, api=None, *, historical=False, declarative_grants=None):
     if repo not in ALLOWLIST or number <= 0:
         raise IntakeError("Repository or PR is outside the initial operator policy")
+    if declarative_grants is not None:
+        from .declarative_intake import validate_grants
+        validate_grants(declarative_grants, ALLOWLIST)
     api = api or GitHub()
     account = api.get("user", "{login}")["login"]
     pr = metadata(api, repo, number)
@@ -571,6 +574,7 @@ def _collect(repo, number, api=None, *, historical=False):
                   "rename_hints": "possibly_incomplete" if len(files) >= 300 else "compare_api",
                   "surrounding_files": "bounded_hypercode_and_one_hop_literal_references",
                   "context_inventory_limited": False,
+                  "declarative_evidence_limited": False,
                   "pr_authored_text": "not_collected",
                   "behavior": "not_executed", "secret_detection": "known_patterns_and_path_filters_not_a_content_guarantee",
                   "commit_status_contexts": "not_collected"},
@@ -746,6 +750,22 @@ def _collect(repo, number, api=None, *, historical=False):
     collect_items(inventory)
     context = _admit_context(pack, _referenced_context(inventory, before_tree, after_tree))
     collect_items(context)
+    if declarative_grants:
+        from .declarative_intake import collect_facts
+        records = collect_facts(api, repo, number, merge_base, pr["head_sha"], before_tree,
+                                after_tree, inventory, declarative_grants)
+        if records:
+            pack["declarative_evidence"] = []
+            for record in records:
+                pack["declarative_evidence"].append(record)
+                if len(encoded(pack)) + 128 > MAX_BYTES and record["facts"]:
+                    record.update(status="omitted", reason="encoded_evidence_byte_limit",
+                                  git_blob_sha=None, content_sha256=None, facts=[])
+                if len(encoded(pack)) + 128 > MAX_BYTES:
+                    pack["declarative_evidence"].pop()
+                    pack["scope"]["declarative_evidence_limited"] = True
+            if not pack["declarative_evidence"]:
+                del pack["declarative_evidence"]
     try:
         checks = api.get(f"repos/{repo}/commits/{pr['head_sha']}/check-runs?per_page=100",
                          "{total_count,check_runs:[.check_runs[]|{id,name,status,conclusion,head_sha}]}")
@@ -779,14 +799,14 @@ def _collect(repo, number, api=None, *, historical=False):
     return pack
 
 
-def collect(repo, number, api=None):
+def collect(repo, number, api=None, *, declarative_grants=None):
     """Collect a preview for a currently open eligible PR."""
-    return _collect(repo, number, api, historical=False)
+    return _collect(repo, number, api, historical=False, declarative_grants=declarative_grants)
 
 
-def collect_historical(repo, number, api=None):
+def collect_historical(repo, number, api=None, *, declarative_grants=None):
     """Collect a merged PR as a historical read-only sample."""
-    return _collect(repo, number, api, historical=True)
+    return _collect(repo, number, api, historical=True, declarative_grants=declarative_grants)
 
 
 def preview(pack):
@@ -811,7 +831,16 @@ def preview(pack):
         # JSON encoding keeps control characters/backticks from closing the fence.
         rows.append(json.dumps({"path": path, "status": item["status"],
                                 "included_sides": len(item["sources"]), "omissions": reasons}))
-    rows += ["```", "", f"Check-run observations: {len(pack['checks'])} (head revision only).",
+    rows += ["```"]
+    if pack["scope"].get("declarative_evidence_limited", False):
+        rows += ["", "Some operator-granted declarative evidence was omitted due to the evidence byte limit."]
+    if pack.get("declarative_evidence"):
+        rows += ["", "## Operator-granted declarative evidence", "",
+                 "Declarations from verified blobs; not observed behavior or verified references.",
+                 "These facts are not yet passed to the model request.", "", "```json"]
+        rows.extend(json.dumps(item, sort_keys=True) for item in pack["declarative_evidence"])
+        rows.append("```")
+    rows += ["", f"Check-run observations: {len(pack['checks'])} (head revision only).",
              "Commit-status contexts and surrounding files were not collected.",
              f"Check omissions: {html.escape(', '.join(pack['check_omissions']) or 'none')}.",
              "", "A passing check establishes only its own reported result."]

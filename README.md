@@ -563,9 +563,11 @@ See [configuration, limits and recovery](SPECS/23-worker-private-preview.md).
 
 For a pinned PR, an operator can opt in to field-level JSON relationship
 collection with `--declarative-grants ABS_PRIVATE_JSON` on `review`,
-`review-historical` or `worker-config`. This records selected declarations in
-private evidence after Git blob verification. They are not yet included in
-model requests or published reviews. See the [grant contract](SPECS/31-declarative-facts.md).
+`review-historical` or `worker-config`. After Git blob verification, selected
+declarations can enter the model request and appear as explicitly declared
+relations in the review, with a pinned file link and JSON Pointers. This does
+not establish execution or resolve the declared target. See the
+[grant contract](SPECS/31-declarative-facts.md).
 
 ## Optional automatic comment publication
 

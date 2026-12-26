@@ -49,6 +49,7 @@ _OMISSION_REASONS = frozenset({
     "configuration_secret_block", "configuration_secret_line", "configuration_secret_file",
     "configuration_context_omitted", "configuration_indentation_unsupported",
     "configuration_duplicate_excerpt", "configuration_omission_limit",
+    "declarative_evidence_omitted",
 })
 
 
@@ -223,6 +224,10 @@ def _prepare_request(pack, *, max_source_bytes=MAX_BYTES, include_paths=None):
             and pack["scope"].get("context_inventory_limited") is True):
         omissions.append({"id": None, "path": None, "side": "both",
                           "reason": "context_inventory_limit"})
+    if (type(pack.get("scope")) is dict
+            and pack["scope"].get("declarative_evidence_limited") is True):
+        omissions.append({"id": None, "path": None, "side": "both",
+                          "reason": "encoded_evidence_byte_limit"})
 
     for file_record in pack["files"]:
         _require(type(file_record) is dict, "Evidence file entry must be an object")
@@ -459,6 +464,23 @@ def _prepare_request(pack, *, max_source_bytes=MAX_BYTES, include_paths=None):
             coverage["omissions"] = list(coverage["omissions"])
         configuration_coverage.sort(key=lambda item: (item["path"], item["side"], item["revision"]))
         request["configuration_coverage"] = configuration_coverage
+    if selected_path_set is None:
+        from . import declared_request
+        facts = declared_request.project(pack)
+        for entry in pack.get("declarative_evidence", []):
+            if entry.get("status") == "omitted":
+                request["omissions"].append({"id": None, "path": None, "side": entry["side"],
+                                             "reason": "declarative_evidence_omitted"})
+        if facts:
+            if source_bytes + len(intake.encoded(facts)) > max_source_bytes:
+                request["omissions"].append({"id": None, "path": None, "side": "both",
+                                             "reason": "source_byte_limit"})
+            else:
+                request["declared_facts"] = facts
+            if len(intake.encoded(request)) + 128 > MAX_BYTES and "declared_facts" in request:
+                del request["declared_facts"]
+                request["omissions"].append({"id": None, "path": None, "side": "both",
+                                             "reason": "encoded_evidence_byte_limit"})
     if len(intake.encoded(request)) > MAX_BYTES:
         raise ContractError("Canonical model request exceeds the byte limit")
     request["request_digest"] = intake.digest(request)
@@ -571,8 +593,7 @@ def _request_sources(request):
                    "publication_allowed", "repository", "pr", "merge_base_sha", "head_sha",
                    "evidence_digest", "selector_context", "source_selection", "sources", "omissions",
                    "scope", "limitations", "unchanged_files", "change_inventory", "request_digest"}
-    _require(type(request) is dict and set(request) in
-             (base_fields, base_fields | {"configuration_coverage"}),
+    _require(type(request) is dict and set(request) - {"configuration_coverage", "declared_facts"} == base_fields,
              "Request has missing or unknown fields")
     _require(type(request["repository"]) is str and request["repository"] in intake.ALLOWLIST,
              "Request repository is invalid")
@@ -649,6 +670,24 @@ def _request_sources(request):
         source_provenance[source_id] = (source["side"], path, expected_revision)
     _require(included_bytes == request["source_selection"]["included_source_bytes"],
              "Request included source byte count is invalid")
+    if "declared_facts" in request:
+        from . import declared_request
+        facts = request["declared_facts"]
+        _require(type(facts) is list and 1 <= len(facts) <= declared_request.MAX_FACTS,
+                 "Declared facts are invalid")
+        _require(request["source_selection"]["mode"] == "all_eligible_sources",
+                 "Declared facts are not granted by an operator-selected source slice")
+        _require(request["source_selection"]["included_source_bytes"] + len(intake.encoded(facts))
+                 <= request["source_selection"]["max_source_bytes"],
+                 "Declared facts exceed source byte selection")
+        for fact in facts:
+            try:
+                declared_request.validate(fact, request)
+            except (ValueError, KeyError, TypeError) as error:
+                raise ContractError("Declared fact is invalid") from error
+        ids = [fact["id"] for fact in facts]
+        _require(ids == sorted(set(ids)) and not set(ids).intersection(by_id),
+                 "Declared fact identities are invalid")
     inventory = request["change_inventory"]
     _exact_dict(inventory, ("complete", "files"), "Request change inventory is invalid")
     _require(type(inventory["complete"]) is bool and type(inventory["files"]) is list,
@@ -789,6 +828,7 @@ def _validate_result(result, request):
                          f"Source reference {ref} is on the wrong side for {field}")
 
     claims = result["claims"]
+    facts = {fact["id"]: fact for fact in request.get("declared_facts", [])}
     _require(type(claims) is list and len(claims) <= 100,
              "claims must be a list of at most 100 entries")
     claim_ids = set()
@@ -819,7 +859,16 @@ def _validate_result(result, request):
                  f"claims[{index}].source_refs must be a bounded list")
         for ref in source_refs:
             _check_string(ref, name=f"claims[{index}] source reference", maximum=68, pattern=_SOURCE_ID)
-            _require(ref in sources, f"Dangling source reference: {ref}")
+            _require(ref in sources or ref in facts, f"Dangling source reference: {ref}")
+        fact_refs = [ref for ref in source_refs if ref in facts]
+        if claim_id.startswith("relation-v2-declared_relation-"):
+            _require(len(fact_refs) == 1, "Declared relation requires one fact")
+        if fact_refs:
+            _require(len(source_refs) == 1 and claim_id.startswith("relation-v2-declared_relation-")
+                     and claim["text"] == facts[fact_refs[0]]["subject"] + " → " + facts[fact_refs[0]]["object"]
+                     and claim["scope"].startswith(("До;" if facts[fact_refs[0]]["side"] == "before" else "После;"))
+                     and ("заявленная связь в JSON: " + facts[fact_refs[0]]["predicate"] + ".") in claim["scope"],
+                     "Declared fact reference cannot establish another claim")
     return result
 
 

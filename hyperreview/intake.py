@@ -837,7 +837,7 @@ def preview(pack):
     if pack.get("declarative_evidence"):
         rows += ["", "## Operator-granted declarative evidence", "",
                  "Declarations from verified blobs; not observed behavior or verified references.",
-                 "These facts are not yet passed to the model request.", "", "```json"]
+                 "Eligible facts can be passed to a model request subject to its selection and size limits.", "", "```json"]
         rows.extend(json.dumps(item, sort_keys=True) for item in pack["declarative_evidence"])
         rows.append("```")
     rows += ["", f"Check-run observations: {len(pack['checks'])} (head revision only).",

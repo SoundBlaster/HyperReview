@@ -13,11 +13,12 @@ from . import callsite_navigation
 MAX_RELATIONS = 6
 EMPTY_PREFIX = "Связи не сформированы: "
 LEGACY_KINDS = ("calls", "uses_facts", "reuses_policy", "transfers_artifact", "binds_obligation")
-KINDS = ("depends_on", "calls", "shared_contract", "data_flow", "requires", "available_when", "reuses_rule", "verified_by")
+KINDS = ("depends_on", "calls", "shared_contract", "data_flow", "requires", "available_when", "reuses_rule", "verified_by", "declared_relation")
 _LABELS = {"depends_on": "зависимость", "calls": "вызов операции",
            "shared_contract": "общий контракт данных", "data_flow": "передача данных",
            "requires": "обязательство границы", "available_when": "условие доступности",
-           "reuses_rule": "переиспользование правила", "verified_by": "заявленная привязка проверки"}
+           "reuses_rule": "переиспользование правила", "verified_by": "заявленная привязка проверки",
+           "declared_relation": "заявленная связь в JSON"}
 
 
 def decode_claim_id(value):
@@ -85,7 +86,7 @@ def compound_call_endpoint(value):
 
 
 def schema(request):
-    refs = sorted(source["id"] for source in request["sources"])
+    refs = sorted(source["id"] for source in request["sources"] + request.get("declared_facts", []))
     label = {"type": "string", "minLength": 1, "maxLength": 160}
     return {
         "type": "array", "maxItems": MAX_RELATIONS,
@@ -95,6 +96,8 @@ def schema(request):
             "calls: ONE caller -> ONE immediate callee, no lists or hidden-helper shortcuts; retain unresolved literal targets. "
             "shared_contract needs an inspected common interface/schema and sharing sites; reuses_rule needs one actual rule at multiple sites. "
             "verified_by is a declared binding, not a passed check; preserve an exact file/check target without inventing a symbol. "
+            + ("declared_relation cites exactly one declared_facts ID: copy its subject and object verbatim, basis declaration; predicate is rendered separately. Never infer calls from that declaration. " if request.get("declared_facts") else "")
+            +
             "Endpoints need no tree nodes. Attribute-only changes retain composition. Omit unsupported edges; [] is valid. Never claim runtime observation."
         ),
         "items": {
@@ -106,7 +109,7 @@ def schema(request):
                              "description": "# plus the exact id of a declared node present on this side. Its generated .hcs properties carry this relationship; choose the responsible owner, not a new node just for the edge."},
                 "from": {**label, "description": "Source-established responsibility, caller, producer, contract or rule. For source_analysis calls: the actual immediate invoking operation visible at the cited callsite, not its upstream caller or an invented Owner::operation label. For depends_on: the actual dependent, not an unrelated portable alternative. For available_when: the gated capability/operation. For reuses_rule: ONE shared rule."},
                 "to": {**label, "description": "Dependency, invoked operation (function/service/syscall/policy), consumer, contract, obligation or availability condition. For calls: ONE immediate callee; separate rows for multiple operations. Preserve the literal receiver/unqualified target unless supplied source establishes binding; never infer a hidden wrapper's delegate from a similar operation elsewhere. For depends_on identify what the from endpoint actually depends on, retaining relevant conditions in explanation; optional availability alone is insufficient. For available_when name the actual availability predicate including relevant platform/feature conditions; A enabling B does not imply A is available when B is independently enabled. For shared_contract name an actual common interface/result/schema with inspected sharing sites; a shown producer and consumer suffice. For reuses_rule: several named sites, marking indirect paths. For verified_by: ONE exact verbatim target from the cited side, without truncation, concatenation or explanation. Use separate rows for separate targets. Never copy a newly added target into before."},
-                "kind": {"type": "string", "enum": list(KINDS)},
+                "kind": {"type": "string", "enum": list(KINDS if request.get("declared_facts") else KINDS[:-1])},
                 "side": {"type": "string", "enum": ["before", "after"]},
                 "basis": {"type": "string", "enum": list(_BASES),
                           "description": "declaration only when authored architecture/documentation/specification actually declares this connection, not merely both endpoints. source_analysis for a connection supported by inspected implementation/configuration. Neither proves runtime behavior."},
@@ -126,7 +129,9 @@ def to_claims(rows, request, identities, *, legacy=False):
     if type(rows) is not list or len(rows) > MAX_RELATIONS:
         raise ValueError("Relations must be a list of at most six rows")
     source_records = {source["id"]: source for source in request["sources"]}
+    facts = {fact["id"]: fact for fact in request.get("declared_facts", [])}
     sources = {key: source["side"] for key, source in source_records.items()}
+    sources.update({key: fact["side"] for key, fact in facts.items()})
     owners = {entry["architecture_id"]: entry for entry in identities}
     claims = []
     for index, row in enumerate(rows):
@@ -152,6 +157,12 @@ def to_claims(rows, request, identities, *, legacy=False):
         if any(sources.get(ref) != row["side"] for ref in refs):
             raise RelationValidationError("Relation requires supplied same-side source references",
                                           "unknown_wrongside_ref", index, "source_refs")
+        if row["kind"] == "declared_relation":
+            if (len(refs) != 1 or refs[0] not in facts or row["basis"] != "declaration"
+                    or row["from"] != facts[refs[0]]["subject"] or row["to"] != facts[refs[0]]["object"]):
+                raise RelationValidationError("Declared relation must copy one granted fact", "invalid_declared_relation", index, "source_refs")
+        elif any(ref in facts for ref in refs):
+            raise RelationValidationError("Declared facts cannot establish other relationship kinds", "invalid_declared_relation", index, "source_refs")
         if not legacy and row["kind"] == "calls" and row["basis"] == "source_analysis":
             if any(compound_call_endpoint(row[field]) for field in ("from", "to")):
                 raise CallEndpointError("Call endpoints must name one operation each")
@@ -170,6 +181,8 @@ def to_claims(rows, request, identities, *, legacy=False):
         kind = ({"calls": "вызов политики", "uses_facts": "типизированные факты",
                 "reuses_policy": "переиспользование правила", "transfers_artifact": "передача артефакта",
                 "binds_obligation": "привязка обязательства"} if legacy else _LABELS)[row["kind"]]
+        if row["kind"] == "declared_relation":
+            kind += ": " + facts[refs[0]]["predicate"]
         claims.append({
             "id": f"relation-{'' if legacy else 'v2-'}{row['kind']}-{index + 1}",
             "text": f"{row['from']} → {row['to']}",

@@ -164,7 +164,7 @@ as such. A missing edit log leaves the number of user corrections unknown.
 
 ## HR-EXP-005 · Preserve the publication plan
 
-For a future opt-in delivery, require a separate operator disclosure grant
+For [opt-in delivery](34-measurement-delivery.md), require a separate operator disclosure grant
 alongside existing publication authority. Scope it to a repository, producer,
 criterion, address and allowed fields. Pin its digest in the attachment.
 [Planning](../hyperreview/publication.py) keeps the existing budget for
@@ -179,8 +179,8 @@ reconstructs the suffixes in reverse order, verifies the unchanged preview
 digest and applies the [existing recovery checks](24-automatic-publication.md)
 and [current revision and delivery rules](03-contracts.md#publication).
 A missing optional report before planning is harmless. A modified frozen plan
-fails integrity checks. Retries reuse exact bytes. A late report triggers
-no reanalysis, second comment or silent rewrite. Legacy plans replay unchanged.
+fails integrity checks. Retries reuse exact bytes. A late report can update the confirmed comment only under a separate
+disclosure grant. Legacy plans replay unchanged.
 
 ## Delivery and acceptance
 

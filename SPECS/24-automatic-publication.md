@@ -156,3 +156,9 @@ three attempts, so an uncertain response can produce duplicate workflow runs.
 Revoking or changing the grant suppresses old queued requests. Scheduled
 repository reconciliation remains an independent fallback for exhausted retries,
 other actors' thread changes, and disabled or offline workers.
+
+## Optional measurements
+
+[Late measurement delivery](34-measurement-delivery.md) reads confirmed
+deliveries independently. It requires a separate disclosure grant and uses a
+separate journal. A measurement cannot block or restart ordinary publication.

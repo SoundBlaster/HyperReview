@@ -3,9 +3,10 @@
 ## Scope
 
 `hyperreview.declarative_facts` defines an independent, model-free contract for
-extracting selected relationships from JSON bytes. It is not wired into intake,
-the model request, worker, publication or runtime configuration. It grants no
-additional repository access and does not load repository-supplied adapters.
+extracting selected relationships from JSON bytes. Intake can invoke it only
+with an explicit operator grant; the resulting facts remain in the private
+evidence pack and local intake preview. They are not yet included in the model
+request, generated review or publication. It does not load repository-supplied adapters.
 YAML, large registries, before/after delta extraction and automatic graph
 generation are outside this slice.
 
@@ -46,7 +47,44 @@ duplicate keys, sensitive text, excess nesting and oversized inputs. These
 fixtures are development examples, not blind evaluation or proof that the
 reviewer can ingest the full PR. No model or live worker is invoked.
 
-Before any operational integration, independently review schema/grant
-authority, parser resource limits and confidentiality; define observable
-omission handling and an authenticated pinned-blob boundary. A separate change
-must implement and validate those boundaries and any broader format support.
+Before model or publication integration, independently review schema/grant
+authority, parser resource limits and confidentiality. A separate change must
+define source references and presentation for these facts before passing them
+to a model or publishing them, and must implement any broader format support.
+
+## Opt-in intake grant
+
+The `--declarative-grants` option for `review`, `review-historical` and
+`worker-config` accepts an owner-private JSON file in an owner-private directory.
+Worker configuration stores the validated grant; an ordinary configuration has
+no such authority. Changing a grant changes the worker candidate identity.
+The file must be controlled by the operator, never read from the PR checkout.
+
+The JSON value is a list of at most eight exact grants. Each grant names an
+allowlisted repository, PR number, pinned side and revision, changed JSON path,
+and one to eight rules using the `RelationRule` field names. It is valid only
+for the configured repository and matching PR/revision. Intake checks the
+changed-path inventory, rejects unsafe/non-regular paths and reads a bounded
+blob from the pinned tree. It verifies the Git blob ID and SHA-256 before
+extracting selected fields. A grant is not authorization for unlisted PRs,
+other revisions, arbitrary files, free text or network references.
+
+Example grant structure (identifiers and revision are illustrative):
+
+```json
+[{"repository":"OWNER/REPO","pr":123,"side":"after",
+  "revision":"0000000000000000000000000000000000000000",
+  "path":"nodes/proposal.json","rules":[{
+    "subject":"/proposal/handle","predicate":"/links/0/kind",
+    "object":"/links/0/target","object_kind":"/links/0/target_kind",
+    "permitted_predicates":["derived_from"],
+    "permitted_object_kinds":["intent"]}]}]
+```
+
+The evidence entry identifies `operator-declarative-intake.v1`, the operator-grant digest, source side, revision,
+path, Git blob ID, SHA-256, field pointers and extracted relations, or a bounded
+omission code. The digest identifies the grant contents; it is not itself proof
+of operator authorization. Compare it with the separately retained private
+config. Source bytes are not retained in the declarative entry. A filtered path
+can still appear as `unsupported_format` in the model request because only the
+separate field-granted evidence was collected; it was not granted as raw source.

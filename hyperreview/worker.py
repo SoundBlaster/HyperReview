@@ -92,12 +92,13 @@ def load_config(path):
     config = read_json(path, max_bytes=16384)
     _require(type(config) is dict)
     base_keys = {"schema", "repositories", "interval_seconds", "state_root"}
+    actual_keys = set(config) - {"declarative_grants"}
     if config.get("schema") == CONFIG_SCHEMA:
-        _require(set(config) == base_keys)
+        _require(actual_keys == base_keys)
     elif config.get("schema") in (PREVIEW_CONFIG_SCHEMA, GATED_PREVIEW_CONFIG_SCHEMA):
         extra = {"review_gate"} if config["schema"] == GATED_PREVIEW_CONFIG_SCHEMA else set()
         required = base_keys | {"preview"} | extra
-        _require(set(config) in (required, required | {"gate_refresh"}))
+        _require(actual_keys in (required, required | {"gate_refresh"}))
         from .worker_generation import PreviewJobError, validate_options
         try:
             validate_options(config["preview"])
@@ -109,6 +110,12 @@ def load_config(path):
     _require(type(repositories) is list and 1 <= len(repositories) <= len(intake.ALLOWLIST))
     _require(all(type(repo) is str and repo in intake.ALLOWLIST for repo in repositories))
     _require(len(repositories) == len(set(repositories)))
+    if "declarative_grants" in config:
+        from .declarative_intake import validate_grants
+        try:
+            validate_grants(config["declarative_grants"], repositories)
+        except intake.IntakeError as error:
+            raise WorkerError("Declarative intake grant is invalid") from error
     if "review_gate" in config:
         from .automatic_review_gate import GateError, validate_options
         try:
@@ -127,7 +134,7 @@ def load_config(path):
 
 
 def create_config(*, repositories, state_root, output_root, interval_seconds=300, preview=None,
-                  review_gate=None, gate_refresh=None):
+                  review_gate=None, gate_refresh=None, declarative_grants=None):
     config = {"schema": CONFIG_SCHEMA, "repositories": list(repositories),
               "interval_seconds": interval_seconds, "state_root": str(state_root)}
     if preview is not None:
@@ -147,6 +154,10 @@ def create_config(*, repositories, state_root, output_root, interval_seconds=300
         from .gate_refresh import validate_options
         validate_options(gate_refresh, review_gate["repositories"])
         config["gate_refresh"] = gate_refresh
+    if declarative_grants is not None:
+        from .declarative_intake import validate_grants
+        validate_grants(declarative_grants, repositories)
+        config["declarative_grants"] = declarative_grants
     # Validate before creating any state directory; reuse the file boundary below.
     _require(1 <= len(config["repositories"]) <= len(intake.ALLOWLIST))
     _require(all(type(repo) is str and repo in intake.ALLOWLIST for repo in repositories))
@@ -221,7 +232,7 @@ def _transition(db, candidate, state, now, failure_code=None):
 def _pipeline():
     code = {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
             for name in ("worker.py", "worker_task_eligibility.py", "worker_empty_source_policy.py", "intake.py",
-                         "model_contract.py", "pr_eligibility.py")}
+                         "model_contract.py", "pr_eligibility.py", "declarative_intake.py", "declarative_facts.py")}
     return intake.digest({"task_schema": TASK_SCHEMA, "code": code,
                           "intake_policy": intake.POLICY,
                           "request_schema": model_contract.REQUEST_SCHEMA,
@@ -434,6 +445,8 @@ def tick(config_path, *, api=None, collect_request=True):
                 db.execute("UPDATE tasks SET retry_after=? WHERE candidate=?",
                            (row["updated_at"] + config["interval_seconds"], row["candidate"]))
         pipeline = _pipeline()
+        if "declarative_grants" in config:
+            pipeline = intake.digest({"pipeline": pipeline, "declarative_grants": config["declarative_grants"]})
         for row in db.execute("SELECT candidate,repository,pipeline FROM tasks"
                               " WHERE state!='stale'").fetchall():
             if row["repository"] not in config["repositories"] or row["pipeline"] != pipeline:
@@ -466,7 +479,11 @@ def tick(config_path, *, api=None, collect_request=True):
             db.execute("UPDATE tasks SET attempts=attempts+1 WHERE candidate=?", (candidate,))
             _transition(db, candidate, "collecting", now)
         try:
-            pack = intake.collect(selected["repository"], selected["pr"], api=api)
+            if "declarative_grants" in config:
+                pack = intake.collect(selected["repository"], selected["pr"], api=api,
+                                      declarative_grants=config["declarative_grants"])
+            else:
+                pack = intake.collect(selected["repository"], selected["pr"], api=api)
             if (pack["base_sha"], pack["head_sha"]) != (selected["base_sha"], selected["head_sha"]):
                 _transition(db, candidate, "stale", int(time.time()), "revisions_changed")
                 return {**result, "status": "stale", "candidate": candidate}

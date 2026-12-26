@@ -46,8 +46,8 @@ These are operator-owned settings, never instructions loaded from a PR.
 - [Verification and pilot evaluation](SPECS/05-verification.md).
 - [MLflow tracking and evaluation](SPECS/06-mlflow.md).
 - [Evidently quality and regression reports](SPECS/07-evidently.md).
-- [Proposed SpecLink integration](SPECS/32-experiment-evidence.md) for showing
-  what an experiment measured at an architecture boundary.
+- [Review measurements](SPECS/33-measurements.md) for paired SpecificationMetrics
+  reports and single-build [SpecLink experiments](SPECS/32-experiment-evidence.md).
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

@@ -27,12 +27,15 @@ HyperReview#hyperreview
     HypercodeToolchain#hypercode-validator
     ProvenanceCheck#provenance
     ScopeCheck#scope
-    ExperimentBinding
+    MeasurementBinding
+      StaticComparison
+      ExperimentBinding
     ArtifactBundle#artifacts
   Presentation#presentation
     MarkdownRenderer#renderer
     LocalPreview#preview
-    ExperimentSummary
+    MeasurementSummary
+      ExperimentSummary
   Delivery#delivery
     AutomaticCommentDelivery
       StandingPublicationGrant

@@ -87,7 +87,7 @@ def compound_call_endpoint(value):
 
 def schema(request):
     refs = sorted(source["id"] for source in request["sources"] + request.get("declared_facts", []))
-    label = {"type": "string", "minLength": 1, "maxLength": 160}
+    label = {"type": "string", "minLength": 1, "maxLength": 192 if request.get("declared_facts") else 160}
     return {
         "type": "array", "maxItems": MAX_RELATIONS,
         "description": (
@@ -137,7 +137,8 @@ def to_claims(rows, request, identities, *, legacy=False):
     for index, row in enumerate(rows):
         if type(row) is not dict or set(row) != _FIELDS:
             raise ValueError("Relation has missing or unknown fields")
-        for field, maximum in (("from", 160), ("to", 160), ("explanation", 1000)):
+        endpoint_maximum = 192 if row["kind"] == "declared_relation" else 160
+        for field, maximum in (("from", endpoint_maximum), ("to", endpoint_maximum), ("explanation", 1000)):
             if type(row[field]) is not str or not 1 <= len(row[field]) <= maximum:
                 raise ValueError("Relation text exceeds its bounds")
         if row["side"] not in ("before", "after") or row["basis"] not in _BASES or row["kind"] not in (LEGACY_KINDS if legacy else KINDS):

@@ -32,6 +32,11 @@ def label(value):
     return type(value) is str and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9.-]{0,95}", value)
 
 
+def address_label(value):
+    return type(value) is str and re.fullmatch(
+        r"[A-Za-z][A-Za-z0-9_-]{0,95}(?:#[A-Za-z][A-Za-z_0-9.-]{0,126})?", value)
+
+
 def source_path(path):
     return (type(path) is str and len(path) <= 240
             and all(re.fullmatch(r"[A-Za-z0-9_.-]+", part) and part not in (".", "..")
@@ -75,10 +80,22 @@ class Projection:
     review: Review
     sources: tuple
     nodes: tuple
+    before_hc: str = ""
+    after_hc: str = ""
 
     def addresses(self, side, refs):
-        return [(node["architecture_id"], node[side + "_role"]) for node in self.nodes
-                if refs.intersection(node[side + "_refs"])]
+        matched = [node for node in self.nodes if refs.intersection(node[side + "_refs"])]
+        if len(matched) != 1:
+            return []
+        node = matched[0]
+        role, identity = node[side + "_role"], node["architecture_id"]
+        if sum(item[side + "_role"] == role for item in self.nodes) > 1:
+            # A private identity is not necessarily a visible Hypercode selector.
+            role += identity
+            hc = self.before_hc if side == "before" else self.after_hc
+            if sum(line.strip() == role for line in hc.splitlines()) != 1:
+                return []
+        return [(identity, role)]
 
 
 def read_projection(bundle, preview_sha256):
@@ -94,7 +111,8 @@ def read_projection(bundle, preview_sha256):
     review = Review(request["repository"], request["pr"], evidence["base_sha"],
                     request["merge_base_sha"], request["head_sha"], preview_sha256,
                     metadata["request_digest"], metadata["result_digest"])
-    return Projection(review, tuple(request["sources"]), tuple(result["identity_map"]))
+    return Projection(review, tuple(request["sources"]), tuple(result["identity_map"]),
+                      result["before_hc"], result["after_hc"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,6 +167,6 @@ def render_suffix(review, observations):
 
 
 def source_link(review, path, line, title):
-    require(source_path(path) and label(title))
+    require(source_path(path) and (label(title) or address_label(title)))
     count(line, 1)
     return f"[`{title}`](https://github.com/{review.repository}/blob/{review.head_sha}/{path}#L{line})"

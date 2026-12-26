@@ -7,8 +7,8 @@ import zipfile
 import zlib
 
 from .feedback import _parse_json_bytes
-from .measurements import (STATIC, Comparison, MeasurementError, SameRevisionPair, count,
-                           hex_id, label, observation, require, sha, source_link, source_path)
+from .measurements import (STATIC, Comparison, MeasurementError, SameRevisionPair, address_label,
+                           count, hex_id, label, observation, require, sha, source_link, source_path)
 
 ARCHIVE_LIMIT = 4 * 1024 * 1024
 _LIMITS = {"before.json": 8 << 20, "after.json": 8 << 20, "diff.json": 1 << 20,
@@ -103,11 +103,12 @@ def _functions(projection, before, after, changes):
             continue
         left = _address(projection, before, "before", old, metric)
         right = _address(projection, after, "after", new, metric)
-        if not left or not right or left[0] != right[0] or not label(right[1]):
+        if not left or not right or left[0] != right[0] or not address_label(right[1]):
             continue
         require(type(row["delta"]) is int and row["delta"] == new["value"] - old["value"])
         key = (right[0], new["path"], new["line"], new["name"])
-        entry = by_location.setdefault(key, {"node": right[1], "path": new["path"],
+        entry = by_location.setdefault(key, {"node": right[1], "architecture_id": right[0],
+                                            "path": new["path"],
                                             "line": new["line"], "name": new["name"], "metrics": {}})
         require(metric not in entry["metrics"])
         entry["metrics"][metric] = [old["value"], new["value"]]
@@ -138,6 +139,9 @@ def collect(projection, raw, expected_sha256):
                 and primary["provisional"] is (report["status"] == "provisional"), "source_mismatch")
     status = "complete" if before["status"] == after["status"] == "complete" else "provisional"
     require(diff["status"] == status)
+    unknown = [count(x["primary"]["unknown_specifications"]) for x in (before, after)]
+    require(type(diff["primary"]["unknown_specifications_delta"]) is int
+            and diff["primary"]["unknown_specifications_delta"] == unknown[1] - unknown[0])
     totals = _total_changes(before, after, diff)
     functions = (_functions(projection, before, after, diff.get("function_changes", {}))
                  if "Σ CC" in totals else [])
@@ -145,7 +149,7 @@ def collect(projection, raw, expected_sha256):
                                    "collection_attempt", "upstream_ci_run_id")}
     pins.update({key: diff[key] for key in ("contract_digest", "before_source_digest", "after_source_digest")})
     return observation(projection, STATIC, raw, pins,
-                       {"status": status, "totals": totals, "functions": functions})
+                       {"status": status, "totals": totals, "functions": functions, "unknown": unknown})
 
 
 def render(review, values):
@@ -159,8 +163,11 @@ def render(review, values):
             require(type(delta) is int and abs(delta) < 2**63)
             changes.append(f"{field} {delta:+d}" if delta else f"{field} 0")
     lines = ["**Проект** · " + " · ".join(changes)]
+    before, after = values["unknown"]
+    if count(before) + count(after):
+        lines.append(f"Использование спецификаций не установлено · {before} → {after}.")
     for row in functions:
-        require(label(row["node"]) and row["metrics"] and row["metrics"].keys() <= _FUNCTION.keys())
+        require(address_label(row["node"]) and row["metrics"] and row["metrics"].keys() <= _FUNCTION.keys())
         link = source_link(review, row["path"], row["line"], row["name"])
         metrics = [f"{key} {count(old)} → {count(new)}" for key, (old, new) in row["metrics"].items()]
         lines.append("`" + row["node"] + "` · " + link + " · " + " · ".join(metrics))

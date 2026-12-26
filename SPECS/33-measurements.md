@@ -33,7 +33,8 @@ functions. Require a verified repository-relative path on both sides, unique
 reported name, matching definition line, values in both snapshots and exact
 coverage by reviewed excerpts pointing to one shared projection identity.
 A shared excerpt, moved file or missing declaration leaves only the supported
-facts. The address is a navigation aid. A function value describes that
+facts. A repeated role requires its exact selector in the compiled preview.
+Never invent one from a private identity. The address is a navigation aid. A function value describes that
 declaration, never the complexity of the entire architecture node.
 
 ## HR-MEASURE-003 · Single-build experiments

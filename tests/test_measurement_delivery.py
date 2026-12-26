@@ -13,7 +13,8 @@ from hyperreview import (ci_observations, intake, measurement_delivery as delive
                          publication, publication_worker as publisher, tracking, worker)
 from hyperreview.measurements import (STATIC, MeasurementError, render_suffix, sha)
 from test_feedback import make_bundle
-from test_measurements import BASE, HEAD, REPO, archive, reports
+from test_measurements import (BASE, HEAD, REPO, EXAMPLE, BlobAPI, archive, experiment,
+                               projection, reports)
 from test_model_contract import pack, source
 from test_publication import FakeGitHub, RecordingWriter, confirmed_receipt
 
@@ -176,6 +177,22 @@ class LateMeasurements(unittest.TestCase):
         with patch.object(scheduler.time, "time", return_value=time.time()+301):
             self.assertEqual(scheduler.tick(self.path)["status"], "published")
         self.assertEqual(len(self.writer.calls), 1)
+
+    def test_speclink_uses_private_pinned_inputs_and_rejects_a_moved_mapping(self):
+        target, api = projection(), BlobAPI()
+        receipt, grant = experiment(target, api)
+        for name, data in (("receipt", intake.encoded(receipt)), ("report", EXAMPLE)):
+            path = self.base / (name + ".json")
+            path.write_bytes(data)
+            path.chmod(0o600)
+            grant[name] = str(path)
+        record = sources.collect(target, grant, api)
+        self.assertIn("direct holdout", render_suffix(target.review, [record]))
+        with self.assertRaises(MeasurementError):
+            sources.collect(target, dict(grant, architecture_id="#different"), api)
+        Path(grant["receipt"]).write_bytes(intake.encoded(dict(receipt, factor="1.50")))
+        with self.assertRaises(MeasurementError):
+            sources.collect(target, grant, api)
 
     def test_untrusted_run_and_duplicate_artifacts_are_rejected(self):
         self.publish_primary()

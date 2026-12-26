@@ -27,7 +27,7 @@ def check_profile(grant):
                 and hex_id(grant["receipt_sha256"]) and hex_id(grant["declaration_revision"], 40))
         Review(**grant["review"])
         for key in ("report", "receipt"):
-            worker._path(grant[key])
+            worker._private_directory(worker._path(grant[key]).parent)
 
 
 def _download(repo, artifact_id, deadline):

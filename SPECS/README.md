@@ -91,3 +91,6 @@ nodes. Future tooling integration must preserve their IDs and status.
 
 - [Local d1 shadow triage](30-d1-shadow.md): independent, private observations
   alongside already completed previews, without review or publication authority.
+
+- [Declared relation facts](31-declarative-facts.md): offline, field-granted
+  JSON extraction with source pointers; not connected to intake or publication.

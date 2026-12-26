@@ -81,7 +81,7 @@ Example grant structure (identifiers and revision are illustrative):
     "permitted_object_kinds":["intent"]}]}]
 ```
 
-The evidence entry includes the operator-grant digest, source side, revision,
+The evidence entry identifies `operator-declarative-intake.v1`, the operator-grant digest, source side, revision,
 path, Git blob ID, SHA-256, field pointers and extracted relations, or a bounded
 omission code. The digest identifies the grant contents; it is not itself proof
 of operator authorization. Compare it with the separately retained private

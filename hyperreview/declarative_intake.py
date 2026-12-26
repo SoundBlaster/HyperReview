@@ -6,6 +6,7 @@ from . import declarative_facts, intake
 
 MAX_GRANTS = 8
 MAX_RULES = 8
+POLICY = "operator-declarative-intake.v1"
 _REVISION = re.compile(r"[0-9a-f]{40}\Z")
 _RULE_KEYS = frozenset(("subject", "predicate", "object", "object_kind",
                         "permitted_predicates", "permitted_object_kinds"))
@@ -64,12 +65,13 @@ def collect_facts(api, repo, number, merge_base, head, before_tree, after_tree, 
             continue
         side, path, revision = spec["side"], spec["path"], spec["revision"]
         record = {"path": path, "revision": revision, "side": side,
-                  "grant_digest": intake.digest(spec), "status": "omitted", "reason": None,
+                  "policy": POLICY, "grant_digest": intake.digest(spec), "status": "omitted", "reason": None,
                   "git_blob_sha": None, "content_sha256": None, "facts": []}
         expected = merge_base if side == "before" else head
         if revision != expected:
             record["reason"] = "revision_mismatch"
-        elif not any(item.get(side + "_path") == path for item in inventory):
+        elif not any(item.get("status") != "context" and item.get(side + "_path") == path
+                     for item in inventory):
             record["reason"] = "not_in_change_inventory"
         else:
             tree = before_tree if side == "before" else after_tree

@@ -757,11 +757,10 @@ def _collect(repo, number, api=None, *, historical=False, declarative_grants=Non
             pack["declarative_evidence"] = []
             for record in records:
                 pack["declarative_evidence"].append(record)
-                if len(encoded(pack)) + 1024 > MAX_BYTES:
+                if len(encoded(pack)) > MAX_BYTES and record["facts"]:
                     record.update(status="omitted", reason="encoded_evidence_byte_limit",
                                   git_blob_sha=None, content_sha256=None, facts=[])
-                    if len(encoded(pack)) + 1024 > MAX_BYTES:
-                        raise EvidenceLimitError("Declarative evidence metadata exceeds the evidence limit")
+            _bound_evidence(pack)
     try:
         checks = api.get(f"repos/{repo}/commits/{pr['head_sha']}/check-runs?per_page=100",
                          "{total_count,check_runs:[.check_runs[]|{id,name,status,conclusion,head_sha}]}")

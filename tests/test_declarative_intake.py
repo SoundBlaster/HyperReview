@@ -58,6 +58,37 @@ class DeclaredGitHub(FakeGitHub):
 
 
 class DeclarativeIntakeTests(unittest.TestCase):
+    def test_omission_metadata_rebalances_existing_source(self):
+        api = FakeGitHub(raw=b"x" * 258650)
+        pack = intake.collect(REPO, 761, api, declarative_grants=[grant(path="absent.json")])
+        self.assertEqual(pack["declarative_evidence"][0]["reason"], "not_in_change_inventory")
+        self.assertEqual(len(pack["files"][0]["sources"]), 1)
+        self.assertLessEqual(len(intake.encoded(pack)), intake.MAX_BYTES)
+
+    def test_unchanged_referenced_context_is_not_changed_inventory(self):
+        class ContextGitHub(FakeGitHub):
+            def __init__(self):
+                super().__init__(raw=b"See tools/feature_passports/example.json\n")
+                self.json_sha, self.json_blob = blob((FIXTURES / "pr970-proposal.json").read_bytes())
+
+            def get(self, endpoint, query="."):
+                if "/git/trees/" in endpoint:
+                    entries = [{"path": "tools/feature_passports/example.json", "mode": "100644",
+                                "type": "blob", "sha": self.json_sha, "size": len((FIXTURES / "pr970-proposal.json").read_bytes())}]
+                    if HEAD in endpoint:
+                        entries.append({"path": "readme.md", "mode": "100644", "type": "blob",
+                                        "sha": self.sha, "size": len(self.raw)})
+                    return {"truncated": False, "tree": entries}
+                if endpoint.endswith(self.json_sha):
+                    return self.json_blob
+                return super().get(endpoint, query)
+
+        api = ContextGitHub()
+        path = "tools/feature_passports/example.json"
+        pack = intake.collect(REPO, 761, api, declarative_grants=[grant(path=path)])
+        self.assertTrue(any(item["status"] == "context" and item["after_path"] == path for item in pack["files"]))
+        self.assertEqual(pack["declarative_evidence"][0]["reason"], "not_in_change_inventory")
+
     def test_default_does_not_read_or_expose_excluded_blob(self):
         api = DeclaredGitHub()
         pack = intake.collect(REPO, 761, api)
@@ -72,6 +103,7 @@ class DeclarativeIntakeTests(unittest.TestCase):
                 pack = intake.collect(REPO, 761, api, declarative_grants=[grant(path=path)])
                 item, = pack["declarative_evidence"]
                 self.assertEqual(item["status"], "extracted")
+                self.assertEqual(item["policy"], "operator-declarative-intake.v1")
                 self.assertEqual(item["git_blob_sha"], api.declared_sha)
                 self.assertEqual(item["content_sha256"], hashlib.sha256(api.declared).hexdigest())
                 self.assertEqual(item["facts"][0]["subject"], "proposal::" + slug)

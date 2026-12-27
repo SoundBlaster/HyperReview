@@ -131,8 +131,9 @@ def _clean_snapshot_temps(bundle):
             path.unlink()
 
 
-def _snapshot_identity(bundle):
-    _clean_snapshot_temps(bundle)
+def _snapshot_identity(bundle, *, cleanup=True):
+    if cleanup:
+        _clean_snapshot_temps(bundle)
     worker._private_directory(bundle)
     entries = list(islice(bundle.iterdir(), len(worker_preview.FILES) + 2))
     worker._require(len(entries) <= len(worker_preview.FILES) + 1

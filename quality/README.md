@@ -23,7 +23,7 @@ identity, not reproducible wheel/compiler hashes.
 
 ## Local setup and collection
 
-Use Python 3.10+ and Rust 1.97.0 (the CI toolchain):
+Use Python 3.12 and Rust 1.97.0 to match the measurement job.
 
 ```sh
 python3 -m venv .venv
@@ -31,10 +31,10 @@ source .venv/bin/activate
 python -m pip install -e . -r requirements-quality.txt
 
 git clone https://github.com/SoundBlaster/SpecificationMetrics.git .toolchain/specificationmetrics
-git -C .toolchain/specificationmetrics checkout --detach db72934c533910be999382bf67cfb47a708d5d65
+git -C .toolchain/specificationmetrics checkout --detach df46bf944826b9468d2e00a5a0c10700f3387315
 cargo build --release --locked --manifest-path .toolchain/specificationmetrics/Cargo.toml
 
-.toolchain/specificationmetrics/target/release/specification-metrics collect \
+.toolchain/specificationmetrics/target/release/specification-metrics collect --candidate-locations \
   --config quality/collection.toml \
   --output .artifacts/quality/current.json \
   --store .artifacts/quality/history.sqlite
@@ -47,6 +47,13 @@ application. Duplicate-code collection is disabled, so its status is
 `not_requested`, not zero. No hosted `classify` command is invoked.
 
 ## History and comparisons
+
+CI uses counting rule v12 for both revisions. A PR run compares its exact
+base and head with one scope manifest and toolchain. The job saves
+`before.json`, `after.json`, `diff.json`, the current head snapshot and SQLite.
+It is an informational PR artifact. The [disclosure worker](../SPECS/34-measurement-delivery.md)
+requires a separately trusted workflow. Push and manual runs collect the
+current revision only. Recollect older v8 snapshots before comparing them.
 
 Each local collection is recorded in SQLite with source revision/digest, scope
 contract, counting rules, status and tool versions. Repeat the command after an

@@ -5,7 +5,7 @@ import re
 
 from . import intake
 from .feedback import _parse_json_bytes
-from .measurements import (EXPERIMENT, count, hex_id, label, observation, require, sha,
+from .measurements import (EXPERIMENT, address_label, count, hex_id, label, observation, require, sha,
                            source_link, source_path)
 
 REPORT_LIMIT = 4096
@@ -73,7 +73,7 @@ def _bind(projection, data, grant, api):
                and source["side"] == "after" and source["revision"] == review.head_sha]
     addresses = projection.addresses("after", {grant["source_id"]})
     require(len(matched) == len(addresses) == 1 and addresses[0][0] == grant["architecture_id"]
-            and label(addresses[0][1]), "ambiguous_mapping")
+            and address_label(addresses[0][1]), "ambiguous_mapping")
     source = matched[0]
     blobs = data["inputs"]
     require(blobs.keys() == {"map", "sheet", "implementation"}
@@ -112,7 +112,8 @@ def collect(projection, receipt, raw, grant, api):
 
 def render(review, values):
     _check_goals(values)
-    require(all(label(values[k]) for k in ("control", "output", "spec", "node"))
+    require(all(label(values[k]) for k in ("control", "output", "spec"))
+            and address_label(values["node"])
             and re.fullmatch(r"/acceptance/(0|[1-9][0-9]{0,5})", values["pointer"])
             and re.fullmatch(r"[0-9]{1,4}(\.[0-9]{1,6})?", values["factor"]))
     title = ("SpecLink · одна сборка · " + values["control"] + " ×" + values["factor"]

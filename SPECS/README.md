@@ -98,3 +98,5 @@ nodes. Future tooling integration must preserve their IDs and status.
 - [Review measurements](33-measurements.md) binds static comparisons to
   saved reviews. [SpecLink experiments](32-experiment-evidence.md) use a
   separate single-build profile and [aggregate schema](contracts/speclink-m8.schema.json).
+  [Late delivery](34-measurement-delivery.md) can update one confirmed comment
+  under a separate operator grant.

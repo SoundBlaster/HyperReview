@@ -19,6 +19,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
 
       - name: Resolve pinned metrics source
         id: toolchain
@@ -44,7 +46,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
-          python-version: "3.10"
+          python-version: "3.12"
 
       - name: Install pinned Python measurement tools
         run: python3 -m pip install -r requirements-quality.txt
@@ -56,20 +58,53 @@ jobs:
           cargo +1.97.0 build --release --locked
 
       - name: Collect project quality observations
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          .toolchain/specificationmetrics/target/release/specification-metrics collect \
+          cli="$GITHUB_WORKSPACE/.toolchain/specificationmetrics/target/release/specification-metrics"
+          output="$GITHUB_WORKSPACE/.artifacts/quality"
+          mkdir -p "$output"
+          "$cli" collect --candidate-locations \
             --config quality/collection.toml \
             --output .artifacts/quality/current.json \
             --store .artifacts/quality/history.sqlite
+          if [ -n "$BASE_SHA" ]; then
+            git worktree add --detach "$RUNNER_TEMP/metrics-before" "$BASE_SHA"
+            # Use one contract outside the base tree. Never replace files in that checkout.
+            mkdir -p "$RUNNER_TEMP/metrics-config"
+            cp quality/source-roles.toml "$RUNNER_TEMP/metrics-config/"
+            sed 's|^root = ".*"|root = "../metrics-before"|' quality/collection.toml > "$RUNNER_TEMP/metrics-config/collection.toml"
+            "$cli" collect --candidate-locations --config "$RUNNER_TEMP/metrics-config/collection.toml" \
+              --output "$output/before.json" --store "$output/history.sqlite"
+            cp "$output/current.json" "$output/after.json"
+            "$cli" compare "$output/before.json" "$output/after.json" --output "$output/diff.json"
+          fi
           python3 - <<'PYTHON'
           import json, os
           from pathlib import Path
           report = json.loads(Path('.artifacts/quality/current.json').read_text())
           primary = report['primary']
+          assert primary['source_revision'] == os.environ['HEAD_SHA']
+          assert primary['counting_rule_version'] == 12
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
               summary.write('## HyperReview quality observations\n\n')
               summary.write(f"S / U: {primary['specification_definitions']} / {primary['remaining_opportunities']}\n\n")
               summary.write(f"Collection status: {report['status']}\n\n")
+              if os.environ['BASE_SHA']:
+                  before = json.loads(Path('.artifacts/quality/before.json').read_text())
+                  diff = json.loads(Path('.artifacts/quality/diff.json').read_text())
+                  assert before['primary']['source_revision'] == os.environ['BASE_SHA']
+                  assert before['contract_digest'] == report['contract_digest'] == diff['contract_digest']
+                  summary.write(f"Paired comparison ({diff['status']}) · ")
+                  for label, field in [('S', 'specification_definitions'), ('U', 'remaining_opportunities')]:
+                      summary.write(f"{label} {diff['primary'][field]['delta']:+d} · ")
+                  complexity = diff['supplementary']['python_complexity']
+                  if complexity['status'] == 'comparable':
+                      summary.write(' · '.join(f"{k} {complexity['delta'][k]:+g}" for k in ('cc_sum', 'cog_sum', 'sloc')))
+                  else:
+                      summary.write('Complexity unavailable')
+                  summary.write('\n\n')
               summary.write('Inspect JSON for LOC/CC/Cog, liveness and tool diagnostics. No aggregate quality score or ratio threshold is enforced.\n')
           assert not primary['parse_issues'], 'Source parse diagnostics must be addressed'
           assert not primary['scope_issues'], 'Source ownership diagnostics must be addressed'

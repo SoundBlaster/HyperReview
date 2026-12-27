@@ -155,6 +155,23 @@ DeliveryRecovery:
   reuse_exact_pending_plan: true
   retained_receipt_limit: 2048
 
+MeasurementDelivery:
+  implementation: "hyperreview/measurement_worker.py"
+  enabled: false
+  max_jobs_per_tick: 1
+  blocking: false
+  model_calls: 0
+
+DisclosureGrant:
+  source: "operator_config"
+  requires: "StandingPublicationGrant"
+
+CommentUpdate:
+  requires: "PublicationSnapshot"
+  existing_only: true
+  original_digest_required: true
+  max_attempts: 3
+
 AutomaticGateLifecycle:
   enabled: false
   implementation: "hyperreview/automatic_review_gate.py"
@@ -352,6 +369,20 @@ CuratedCases:
     requires: string
     display: string
     blocking: bool
+  MeasurementDelivery:
+    implementation: string
+    enabled: bool
+    max_jobs_per_tick: int >= 1 <= 1
+    blocking: bool
+    model_calls: int >= 0 <= 0
+  DisclosureGrant:
+    source: string
+    requires: string
+  CommentUpdate:
+    requires: string
+    existing_only: bool
+    original_digest_required: bool
+    max_attempts: int >= 1 <= 3
   '#publication-gate':
     requested: bool
     operator_authorization_required: bool

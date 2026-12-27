@@ -39,7 +39,7 @@ def reports():
         result[side] = dict(common, primary=dict(
             schema_version=1, counting_rule_version=12, source_revision=revision,
             source_digest=revision[0]*64, specification_definitions=value, remaining_opportunities=7,
-            provisional=True), supplementary={"python_complexity": complexity},
+            provisional=True, unknown_specifications=1), supplementary={"python_complexity": complexity},
             opportunity_sites=dict(version=1, verified_paths=["src/app.py"], repo_prefix=""))
     row = dict(before=point(1), after=point(2), metric="CC", delta=1,
                correspondence="same_path_and_unique_reported_name")
@@ -47,7 +47,8 @@ def reports():
                           function_changes=dict(status="provisional", version=1, rows=[row]),
                           supplementary={"python_complexity": dict(status="comparable", delta=dict(
                               cc_sum=1.0, cog_sum=0.0, sloc=0.0))},
-                          primary=dict(specification_definitions=dict(before=1, after=2, delta=1),
+                          primary=dict(unknown_specifications_delta=0,
+                                       specification_definitions=dict(before=1, after=2, delta=1),
                                        remaining_opportunities=dict(before=7, after=7, delta=0)))
     return result
 
@@ -97,12 +98,23 @@ class StaticTests(unittest.TestCase):
         self.assertIn(HEAD + "/src/app.py#L1", suffix)
         self.assertIn("CC 1 → 2", suffix)
         self.assertIn("Σ CC +1", suffix)
+        self.assertIn("не установлено · 1 → 1", suffix)
         self.assertNotIn("radon", suffix)
         for key in ("pr", "base_sha", "merge_base_sha", "head_sha", "preview_sha256"):
             changed = replace(projection().review, **{key: 43 if key == "pr" else
                               "9" * (64 if key == "preview_sha256" else 40)})
             with self.assertRaises(MeasurementError):
                 render_suffix(changed, [record])
+
+    def test_repeated_role_needs_a_visible_selector(self):
+        p = projection()
+        other = dict(p.nodes[0], after_refs=["other"], before_refs=[], before_role=None,
+                     architecture_id="#second")
+        repeated = replace(p, nodes=(*p.nodes, other), after_hc="App\n  Policy\n  Policy\n")
+        self.assertEqual(collect(target=repeated)["values"]["functions"], [])
+        visible = replace(repeated, after_hc="App\n  Policy#policy\n  Policy#second\n")
+        self.assertIn("Policy#policy", render_suffix(p.review, [collect(target=visible)]))
+        self.assertNotIn("#policy", render_suffix(p.review, [collect(target=p)]))
 
     def test_wrong_revision_digest_contract_and_arithmetic_never_bind(self):
         target = projection()

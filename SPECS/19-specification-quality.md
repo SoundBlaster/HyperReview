@@ -38,6 +38,11 @@ with 14-day artifact retention. Parse, scope and marker issues fail the CI job;
 provisional liveness and supplementary diagnostics stay visible without an
 invented quality verdict. Compare snapshots only under a compatible contract.
 
+**HR-QUALITY-006.** Collect candidate locations using counting rule v12.
+For PRs retain both exact branch tips and compare them under the same
+contract. Keep the head snapshot for existing readers. A PR artifact grants
+no authority to [publish measurements](34-measurement-delivery.md).
+
 ## Boundaries
 
 SpecificationMetrics observes HyperReview implementation structure. It does not

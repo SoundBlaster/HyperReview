@@ -19,6 +19,7 @@ from .storage import StorageError, read_json, write_bundle
 
 COMMENT_MARKER = "<!-- hyperreview:comment:v1 -->"
 PLAN_SCHEMA = "hyperreview.publication-plan.v1"
+MEASURED_PLAN = "hyperreview.measured-publication-plan.v1"
 MAX_COMMENT_BYTES = 65536
 MAX_COMMENT_PAGES = 10
 _HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -526,7 +527,7 @@ def _live_publication_state(api, repo, number, expected):
 
 def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
                     authorized_repository, authorized_mode, state_root, api=None,
-                    writer=None):
+                    writer=None, measurement_grant_sha256=None):
     """Publish one reviewed comment after explicit local authorization and fresh gates."""
     _require(type(expected_plan_sha256) is str and _HEX64.fullmatch(expected_plan_sha256)
              and type(expected_comment_sha256) is str
@@ -544,7 +545,8 @@ def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
         raise
     except (FeedbackError, OSError, ValueError, TypeError, UnicodeError):
         raise PublicationError("Reviewed publication artifacts are invalid") from None
-    _require(type(plan) is dict and plan.get("schema") == PLAN_SCHEMA
+    measured = measurement_grant_sha256 is not None
+    _require(type(plan) is dict and plan.get("schema") == (MEASURED_PLAN if measured else PLAN_SCHEMA)
              and plan.get("mode") == "dry_run" and plan.get("status") == "ready"
              and plan.get("blockers") == [] and plan.get("tracking_status") == "confirmed"
              and plan.get("authorization_required") is True
@@ -575,6 +577,9 @@ def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
             preview_body = preview_body[:-len(suffix)]
     else:
         _require(plan.get("ci_included", False) is False)
+    if measured:
+        from .measurement_delivery import strip_suffix
+        preview_body = strip_suffix(plan, body, preview_body, measurement_grant_sha256)
     _require(hashlib.sha256(preview_body.encode()).hexdigest() == plan.get("preview_sha256"))
     action, planned_id = plan.get("action"), plan.get("comment_id")
     _require(action in ("create", "update", "unchanged")
@@ -591,6 +596,12 @@ def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
     try:
         os.fchmod(descriptor, 0o600)
         fcntl.flock(descriptor, fcntl.LOCK_EX)
+        if measured:
+            # Share the PR lock, never the primary publisher's operation receipt.
+            from .measurement_delivery import confirm_original
+            confirm_original(receipt_path, plan)
+            receipt_path = root / (key + "." + expected_plan_sha256 + ".measurements.json")
+            _require(not receipt_path.is_symlink())
         operation = {"schema": "hyperreview.publication-receipt.v1", "repository": repo,
                      "pr": number, "plan_sha256": expected_plan_sha256,
                      "comment_sha256": expected_comment_sha256, "status": "pending",
@@ -660,7 +671,11 @@ def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
         _require(comment_blocker is None)
         recovered_pending = (previous_pending and fresh_action == "unchanged"
                              and (action == "create" or fresh_id == planned_id))
-        if not (recovered_pending or (fresh_action == action and fresh_id == planned_id)):
+        matches_original = not measured or any(
+            item["id"] == planned_id and item["user"] == account
+            and hashlib.sha256(item["body"].encode()).hexdigest() == plan["original_comment_sha256"]
+            for item in comments)
+        if not (recovered_pending or (matches_original and fresh_action == action and fresh_id == planned_id)):
             if not previous_pending:
                 operation.update(status="blocked_before_write")
                 _atomic_private_json(receipt_path, operation)
@@ -686,6 +701,8 @@ def publish_comment(plan_dir, *, expected_plan_sha256, expected_comment_sha256,
                 if len(matches) != 1:
                     raise PublicationError("GitHub comment write outcome is uncertain") from None
                 comment_id = matches[0]["id"]
+        if measured:
+            _require(comment_id == planned_id)
         # Confirm server state before marking the operation complete.
         try:
             confirmed = _comments(api, repo, number, account)

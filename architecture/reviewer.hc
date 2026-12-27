@@ -41,6 +41,9 @@ HyperReview#hyperreview
       StandingPublicationGrant
       PublicationSnapshot
       DeliveryRecovery
+    MeasurementDelivery
+      DisclosureGrant
+      CommentUpdate
     PublicationGate#publication-gate
     ReviewThreadGate#review-gate
       AutomaticGateLifecycle

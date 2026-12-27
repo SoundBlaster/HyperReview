@@ -48,6 +48,7 @@ These are operator-owned settings, never instructions loaded from a PR.
 - [Evidently quality and regression reports](SPECS/07-evidently.md).
 - [Review measurements](SPECS/33-measurements.md) for paired SpecificationMetrics
   reports and single-build [SpecLink experiments](SPECS/32-experiment-evidence.md).
+  [Late delivery](SPECS/34-measurement-delivery.md) is opt-in and updates only an existing comment.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

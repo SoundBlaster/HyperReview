@@ -6,8 +6,9 @@ import selectors
 import subprocess
 import time
 
-from . import intake, speclink, specification_metrics, worker
-from .measurements import EXPERIMENT, STATIC, Review, count, hex_id, private_input, require
+from . import intake, paired_counts, speclink, specification_metrics, worker
+from .criterion_binding import Mapping
+from .measurements import EXPERIMENT, OUTCOMES, STATIC, Review, count, hex_id, private_input, require
 
 
 def check_profile(grant):
@@ -20,11 +21,21 @@ def check_profile(grant):
                 and re.fullmatch(r"[a-zA-Z0-9_/-]{1,100}", grant["branch"])
                 and hex_id(grant["analyzer_sha"], 40) and hex_id(grant["contract_digest"]))
     else:
-        require(grant["profile"] == EXPERIMENT and grant["display"] == "single_build_goals.v1"
-                and grant.keys() == {"profile", "display", "review", "receipt", "report",
-                                     "receipt_sha256", "declaration_revision", "source_id",
-                                     "architecture_id"}
+        mapping = None
+        fields = {"profile", "display", "review", "receipt", "report", "receipt_sha256",
+                  "declaration_revision", "source_id", "architecture_id"}
+        if grant["profile"] == OUTCOMES:
+            fields.update(("mapping", "metrics"))
+            mapping = paired_counts.check_metrics(grant)
+        else:
+            require(grant["profile"] == EXPERIMENT and grant["display"] in (speclink.LEGACY, speclink.MAPPED))
+            if grant["display"] == speclink.MAPPED:
+                fields.add("mapping")
+                mapping = Mapping.parse(grant["mapping"])
+        require(grant.keys() == fields
                 and hex_id(grant["receipt_sha256"]) and hex_id(grant["declaration_revision"], 40))
+        if mapping is not None:
+            require(mapping.revision == grant["declaration_revision"], "criterion_mismatch")
         Review(**grant["review"])
         for key in ("report", "receipt"):
             worker._private_directory(worker._path(grant[key]).parent)
@@ -101,8 +112,9 @@ def collect(projection, grant, api):
     check_profile(grant)
     if grant["profile"] == STATIC:
         return _metrics(projection, grant, api)
-    if grant["review"]["preview_sha256"] != projection.review.preview_sha256:
+    if Review(**grant["review"]) != projection.review:
         return None
     receipt = private_input(grant["receipt"], speclink.RECEIPT_LIMIT)
     report = private_input(grant["report"], speclink.REPORT_LIMIT)
-    return speclink.collect(projection, receipt, report, grant, api)
+    adapter = paired_counts if grant["profile"] == OUTCOMES else speclink
+    return adapter.collect(projection, receipt, report, grant, api)

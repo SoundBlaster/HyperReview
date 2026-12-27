@@ -49,7 +49,7 @@ def plan_update(row, original, body, preview, observations, grant_sha256, output
     plan = dict(original, schema=publication.MEASURED_PLAN, action="update",
                 comment_id=count(row["comment_id"], 1), original_plan_sha256=row["plan_digest"],
                 original_comment_sha256=row["comment_digest"], measurement_grant_sha256=grant_sha256,
-                measurements=observations, measurement_renderer=1)
+                measurements=observations, measurement_renderer=measurements.renderer_version(observations))
     raw = intake.encoded(plan)
     require(len(raw) <= 262144, "plan_budget")
     directory = write_bundle({"plan.json": raw, "comment.md": updated},
@@ -62,7 +62,7 @@ def strip_suffix(plan, body, preview_body, grant_sha256):
     try:
         require(plan["action"] == "update" and plan["measurement_grant_sha256"] == grant_sha256
                 and hex_id(grant_sha256) and hex_id(plan["original_plan_sha256"])
-                and count(plan["measurement_renderer"]) == 1)
+                and count(plan["measurement_renderer"]) == measurements.renderer_version(plan["measurements"]))
         suffix = measurements.render_suffix(Review.from_plan(plan), plan["measurements"])
         require(preview_body.endswith(suffix))
         clean = preview_body[:-len(suffix)]

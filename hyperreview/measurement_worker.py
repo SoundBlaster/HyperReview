@@ -12,7 +12,7 @@ from uuid import UUID
 from . import (intake, measurement_delivery, measurement_sources, publication,
                publication_worker, tracking, worker)
 from .feedback import FeedbackError, _parse_json_bytes
-from .measurements import EXPERIMENT, count, hex_id, private_input, require, sha
+from .measurements import STATIC, count, hex_id, private_input, require, sha
 from .storage import StorageError, write_bundle
 
 SCHEMA = "hyperreview.measurement-worker.v1"
@@ -43,9 +43,10 @@ def load_config(path):
     require(type(profiles) is list and 1 <= len(profiles) <= 2)
     for grant in profiles:
         measurement_sources.check_profile(grant)
-        if grant["profile"] == EXPERIMENT:
+        if grant["profile"] != STATIC:
             require(grant["review"]["repository"] == config["repository"])
-    require(len({grant["profile"] for grant in profiles}) == len(profiles))
+    if len(profiles) == 2:
+        require(sum(grant["profile"] == STATIC for grant in profiles) == 1, "duplicate_channel")
     return config, source, sha(raw)
 
 
@@ -152,7 +153,7 @@ def _prepare(db, root, config, publisher, row, digest, now):
         return {"status": "unavailable" if omitted else "waiting", "pr": row["pr"]}
     # Give a second explicitly bound producer two more discovery ticks. Only
     # the optional addition waits, never the original review or its gate.
-    expected = sum(grant["profile"] != EXPERIMENT or grant["review"] == observations[0]["review"]
+    expected = sum(grant["profile"] == STATIC or grant["review"] == observations[0]["review"]
                    for grant in config["profiles"])
     if len(observations) < expected and now - row["updated_at"] < 2 * _RETRY:
         return {"status": "waiting", "pr": row["pr"]}

@@ -25,9 +25,10 @@ projections HyperReview will create for analyzed PRs.
 | `#hypercode-validator` | Parse, validate, emit, and diff projections | HR-ARCH-001 |
 | `#provenance` / `#scope` | Check references and coverage disclosures | HR-DATA-003 |
 | `ExperimentBinding` | Check the aggregate, authored selector, output and revision against operator evidence | [HR-EXP-001–003](32-experiment-evidence.md) |
+| `CriterionBinding` / `PairedCounts` | Resolve each measured criterion at its own declaration and check the comparison scope | [HR-MEASURE-004](33-measurements.md#hr-measure-004--separate-component-and-consumer-results) |
 | `#artifacts` | Assemble a reproducible analysis result | HR-DATA-005 |
 | `#renderer` / `#preview` | Render a local explanatory comment | HR-PROD-004 |
-| `ExperimentSummary` | Present an optional, scoped measurement alongside a completed review | [HR-EXP-004–005](32-experiment-evidence.md) |
+| `ExperimentSummary` | Keep `LocalMeasurement` and `ConsumerOutcome` separate in the collapsed report | [HR-EXP-004–005](32-experiment-evidence.md) |
 | `#publication-gate` | Recheck operator authorization and PR state | HR-SEC-005 |
 | `#review-gate` | Prepare and create one diff-anchored review thread; return its permalink | HR-SEC-005 |
 | `#publisher` | Maintain the tool's ordinary PR comment | HR-DATA-006 |

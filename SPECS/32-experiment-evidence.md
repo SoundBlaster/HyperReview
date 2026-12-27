@@ -15,12 +15,15 @@ The selector identifies where the setting changed. The criterion identifies
 where the producer measured the result.
 
 <details>
-<summary>PlaneGate ×1.25 · measured at ColorPlateaus · synthetic criterion met</summary>
+<summary>SpecLink · one build · PlaneGate ×1.25 → ColorPlateaus</summary>
 
-One build, two settings. The variant lost 1 of 2 previously covered ends
+**Local criterion** · met. The variant lost 1 of 2 previously covered ends
 and removed 1 of 2 labelled background points. Both limits allow equality.
 
-`DepthRegion > PlaneGate` · `DEMO-SPEC-0001#/acceptance/0` ·
+`DepthRegion > PlaneGate` · `DEMO-SPEC-0001#/acceptance/0` · rev `222222222222`
+
+**User outcome** · no separate observation in this report.
+
 `provider_reported` · admission `not_evaluated`
 
 </details>
@@ -37,6 +40,10 @@ A separate, operator-controlled process runs [SpecLink][host]. M5 resolves an
 authored Hypercode address. M6 records observations. M7 checks baseline,
 repeat and variant on a single instrumented build. M8 evaluates one mapped
 criterion at one output. Only SpecLink computes these results.
+
+For two observed boundaries, a separate [paired count profile](33-measurements.md#hr-measure-004--separate-component-and-consumer-results)
+accepts an operator export instead of the M8 verdict. The M8 wire format stays
+unchanged. Neither a local `met` nor an output name supplies a user outcome.
 
 HyperReview MUST accept at most one explicitly selected M8 export per preview,
 outside the PR checkout and the immutable preview bundle. Read its bounded

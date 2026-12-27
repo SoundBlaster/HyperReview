@@ -61,8 +61,8 @@ run identity, attempt, workflow revision, GitHub artifact digest, producer
 revision and comparison contract. A PR job, a log and a Markdown summary
 cannot authorize display. The binary reader has a 4 MiB limit.
 
-The optional `SpecLink.criterion_evaluation.v1` profile uses
-`display=single_build_goals.v1`. Set `review` to the exact private
+Use at most one experiment profile alongside the static profile. Set
+`review` to the exact private
 `Review` record, `source_id` and `architecture_id` to the reviewed mapping,
 `declaration_revision` to its verified revision, `receipt` and `report` to
 private paths and `receipt_sha256` to the independently approved digest.
@@ -72,6 +72,16 @@ The worker reads only the named head blobs for the map, sheet and implementation
 It never follows references in the aggregate. A result is provider-reported.
 The reviewer or exporter must attest to the criterion, settings, scope and
 build correspondence before granting disclosure.
+
+For `SpecLink.criterion_evaluation.v1`, use `display=single_build_goals.v2`
+with a reviewed [mapping](33-measurements.md#hr-measure-004--separate-component-and-consumer-results).
+This explicitly authorizes a short declaration revision with the node and
+pointer. Legacy `single_build_goals.v1` grants retain their original display
+fields. To show paired component and consumer counts, select
+`HyperReview.paired_counts.v1` with `display=scoped_counts.v1`, `mapping`
+and `metrics` instead. Both new displays use renderer 2. Existing plans retain
+renderer 1 and replay byte for byte. Changing the profile requires a new
+config digest and journal.
 
 ## HR-LATE-003 · One bounded update
 

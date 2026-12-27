@@ -13,7 +13,7 @@ from hyperreview.storage import read_json
 from test_model_contract import pack, source, valid_result
 
 
-def make_bundle(path, evidence=None):
+def make_bundle(path, evidence=None, *, single_node=False):
     path.mkdir(parents=True)
     evidence = evidence or pack([
         source("before", "old source\n", "src/before.py"),
@@ -33,6 +33,9 @@ def make_bundle(path, evidence=None):
          "after_refs": [item["id"] for item in request["sources"] if item["side"] == "after"],
          "reason": "Assessment responsibility is added."},
     ]
+    if single_node:
+        result["after_hc"] = result["before_hc"]
+        result["identity_map"] = result["identity_map"][:1]
     bound = {"request_digest": request["request_digest"],
              "result_digest": intake.digest(result)}
     ir = {

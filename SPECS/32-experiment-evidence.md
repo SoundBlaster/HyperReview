@@ -1,11 +1,10 @@
 # Show a SpecLink experiment alongside an architecture review
 
-**Design proposal.** A reviewer should be able to answer two questions at a
+A reviewer should be able to answer two questions at a
 glance. Which component did the experiment vary? Where did the team measure
 the outcome? A change at one component can disappear by the next boundary.
 
-The first slice is a private replay. Publication is a separate milestone.
-No worker reads these reports today. The [Hypercode map](../architecture/reviewer.hc)
+The [measurement adapters](33-measurements.md) support private replay. The [Hypercode map](../architecture/reviewer.hc)
 places `ExperimentBinding` under validation and `ExperimentSummary` under
 presentation. Both leave the generated architecture and review gate alone.
 
@@ -46,7 +45,7 @@ files, scan a report directory, wait for a benchmark or expose this channel to
 the model. An authored [JSON relation](31-declarative-facts.md) and a green
 [CI check](17-publication-dry-run.md#optional-ci-evidence) cannot supply it.
 
-The proposed **private binding record** joins two independently managed inputs.
+The **private binding record** joins two independently managed inputs.
 An operator-approved exporter retains an evaluation receipt separately from
 the report. HyperReview adds a PR attachment after the compact preview is
 final. The exporter never needs access to the PR or its credentials.
@@ -114,7 +113,7 @@ check-jsonschema --schemafile SPECS/contracts/speclink-m8.schema.json \
 
 ## HR-EXP-003 · Bind the experiment to a review
 
-A future PR attachment MUST pass all four checks.
+A PR attachment MUST pass all four checks.
 
 1. Match the operator's record to the exact [review snapshot](03-contracts.md)
    and preview. The reviewed change spans `merge_base_sha` to `head_sha`.

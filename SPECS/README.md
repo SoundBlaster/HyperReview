@@ -95,7 +95,6 @@ nodes. Future tooling integration must preserve their IDs and status.
 - [Declared relation facts](31-declarative-facts.md): offline, field-granted
   JSON extraction with source pointers; not connected to intake or publication.
 
-- [Experiment evidence from SpecLink](32-experiment-evidence.md) proposes a
-  private replay and an optional summary of one controlled experiment. The
-  [aggregate schema](contracts/speclink-m8.schema.json) documents the input.
-  No worker or publication path consumes it yet.
+- [Review measurements](33-measurements.md) binds static comparisons to
+  saved reviews. [SpecLink experiments](32-experiment-evidence.md) use a
+  separate single-build profile and [aggregate schema](contracts/speclink-m8.schema.json).

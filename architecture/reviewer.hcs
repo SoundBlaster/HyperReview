@@ -87,6 +87,20 @@ ShadowTriage:
   ir_version: 2
 
 # Proposed optional evidence for the reviewed product, outside model input.
+MeasurementBinding:
+  schema: "hyperreview.measurement.v1"
+  requires: "PublicationSnapshot"
+
+StaticComparison:
+  producer_contract: "SpecificationMetrics.v12"
+  comparison_scope: "merge_base_to_head"
+  max_archive_bytes: 4194304
+
+MeasurementSummary:
+  enabled: false
+  display: "collapsed"
+  blocking: false
+
 ExperimentBinding:
   producer_contract: "SpecLink.criterion_evaluation.v1"
   max_report_bytes: 4096
@@ -317,6 +331,17 @@ CuratedCases:
     reasoning_effort: string
   '#hypercode-validator':
     ir_version: int >= 2 <= 2
+  MeasurementBinding:
+    schema: string
+    requires: string
+  StaticComparison:
+    producer_contract: string
+    comparison_scope: string
+    max_archive_bytes: int >= 1 <= 4194304
+  MeasurementSummary:
+    enabled: bool
+    display: string
+    blocking: bool
   ExperimentBinding:
     producer_contract: string
     max_report_bytes: int >= 1 <= 4096

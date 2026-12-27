@@ -6,7 +6,7 @@ projections HyperReview will create for analyzed PRs.
 
 ## Responsibility mapping
 
-| Stable ID | Responsibility | Primary obligations |
+| Selector | Responsibility | Primary obligations |
 |---|---|---|
 | `#worker` | Coordinate a bounded analysis job | HR-DATA-004, HR-SEC-007 |
 | `#scheduler` | Poll configured repositories and resume after wake | HR-ARCH-003 |
@@ -24,8 +24,10 @@ projections HyperReview will create for analyzed PRs.
 | `#claims` | Track claim scope and supporting evidence | HR-DATA-003 |
 | `#hypercode-validator` | Parse, validate, emit, and diff projections | HR-ARCH-001 |
 | `#provenance` / `#scope` | Check references and coverage disclosures | HR-DATA-003 |
+| `ExperimentBinding` | Check the aggregate, authored selector, output and revision against operator evidence | [HR-EXP-001–003](32-experiment-evidence.md) |
 | `#artifacts` | Assemble a reproducible analysis result | HR-DATA-005 |
 | `#renderer` / `#preview` | Render a local explanatory comment | HR-PROD-004 |
+| `ExperimentSummary` | Present an optional, scoped measurement alongside a completed review | [HR-EXP-004–005](32-experiment-evidence.md) |
 | `#publication-gate` | Recheck operator authorization and PR state | HR-SEC-005 |
 | `#review-gate` | Prepare and create one diff-anchored review thread; return its permalink | HR-SEC-005 |
 | `#publisher` | Maintain the tool's ordinary PR comment | HR-DATA-006 |

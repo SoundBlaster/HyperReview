@@ -1,0 +1,18 @@
+{
+  "admission" : "not_evaluated",
+  "comparable" : true,
+  "kind" : "criterion_evaluation",
+  "loss" : {
+    "denominator" : 2,
+    "met" : true,
+    "numerator" : 1
+  },
+  "removal" : {
+    "denominator" : 2,
+    "met" : true,
+    "numerator" : 1
+  },
+  "result" : "met",
+  "reviewDigest" : "sha256:8f13e36d863a56b8a99b426babffc27e4b1b1942c7510e7ec8695435cd61f63b",
+  "trust" : "provider_reported"
+}

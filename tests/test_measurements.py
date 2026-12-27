@@ -179,8 +179,8 @@ class BlobAPI:
 
 
 def experiment(target, api):
-    data = dict.fromkeys(speclink._IDENTITIES, "a"*64)
-    data.update(dict.fromkeys(speclink._LABELS, "Example"))
+    data = dict.fromkeys(("context", "build", "target", "policy", "run_link", "passport", "plan", "settings"), "a"*64)
+    data.update(dict.fromkeys(("resolver", "operation", "metric_version", "obligation", "spec"), "Example"))
     data.update(profile=EXPERIMENT, declaration_revision=BASE, head_sha=HEAD, producer_revision=BASE,
                 units=dict(loss="baseline_covered_ends", removal="labelled_background_points"),
                 report_sha256=sha(EXAMPLE), review_digest=DIGEST, origin="direct", split="holdout",

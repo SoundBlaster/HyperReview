@@ -86,7 +86,7 @@ ShadowTriage:
 '#hypercode-validator':
   ir_version: 2
 
-# Proposed optional evidence for the reviewed product, outside model input.
+# Optional evidence for the reviewed product, outside model input.
 MeasurementBinding:
   schema: "hyperreview.measurement.v1"
   requires: "PublicationSnapshot"
@@ -106,6 +106,23 @@ ExperimentBinding:
   max_report_bytes: 4096
   comparison_scope: "single_build"
   pr_revision: "head_sha"
+
+CriterionBinding:
+  implementation: "hyperreview/criterion_binding.py"
+  identity: "declaration_revision,node_id,pointer"
+  mapping_version: 2
+
+PairedCounts:
+  implementation: "hyperreview/paired_counts.py"
+  producer_contract: "HyperReview.paired_counts.v1"
+  requires: "CriterionBinding"
+
+LocalMeasurement:
+  scope: "local"
+
+ConsumerOutcome:
+  scope: "consumer"
+  independent_observation_required: true
 
 ExperimentSummary:
   enabled: false
@@ -364,6 +381,19 @@ CuratedCases:
     max_report_bytes: int >= 1 <= 4096
     comparison_scope: string
     pr_revision: string
+  CriterionBinding:
+    implementation: string
+    identity: string
+    mapping_version: int >= 2 <= 2
+  PairedCounts:
+    implementation: string
+    producer_contract: string
+    requires: string
+  LocalMeasurement:
+    scope: string
+  ConsumerOutcome:
+    scope: string
+    independent_observation_required: bool
   ExperimentSummary:
     enabled: bool
     requires: string

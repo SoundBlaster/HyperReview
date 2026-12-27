@@ -30,12 +30,16 @@ HyperReview#hyperreview
     MeasurementBinding
       StaticComparison
       ExperimentBinding
+        CriterionBinding
+        PairedCounts
     ArtifactBundle#artifacts
   Presentation#presentation
     MarkdownRenderer#renderer
     LocalPreview#preview
     MeasurementSummary
       ExperimentSummary
+        LocalMeasurement
+        ConsumerOutcome
   Delivery#delivery
     AutomaticCommentDelivery
       StandingPublicationGrant

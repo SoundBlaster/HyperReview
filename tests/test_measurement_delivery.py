@@ -12,6 +12,7 @@ from hyperreview import (ci_observations, intake, measurement_delivery as delive
                          measurement_sources as sources, measurement_worker as scheduler,
                          publication, publication_worker as publisher, tracking, worker)
 from hyperreview.measurements import (STATIC, MeasurementError, render_suffix, sha)
+from test_criterion_outcomes import paired
 from test_feedback import make_bundle
 from test_measurements import (BASE, HEAD, REPO, EXAMPLE, BlobAPI, archive, experiment,
                                projection, reports)
@@ -30,6 +31,7 @@ class GitHub(FakeGitHub):
         self.pr["base_sha"] = BASE
         self.deadline = time.monotonic() + 60
         self.raw = archive(reports())
+        self.blobs = BlobAPI()
         self.artifacts = [dict(id=23, name=f"specificationmetrics-pr-42-{HEAD}-1", expired=False,
                                digest="sha256:" + sha(self.raw), size_in_bytes=len(self.raw),
                                workflow_run=dict(id=10, head_branch="main", head_sha=BASE))]
@@ -38,6 +40,8 @@ class GitHub(FakeGitHub):
                         repository=REPO, head_repository=REPO, run_attempt=1)
 
     def get(self, endpoint, query="."):
+        if "/git/" in endpoint:
+            return self.blobs.get(endpoint)
         if endpoint.endswith("/actions/artifacts?per_page=100"):
             return self.artifacts
         if endpoint.endswith("/actions/runs/10"):
@@ -80,7 +84,8 @@ class LateMeasurements(unittest.TestCase):
             self.addCleanup(mock.stop)
         self.bundle = self.root / "snapshots" / str(uuid4())
         *_, self.preview = make_bundle(self.bundle, pack(
-            [source(side, "def check():\n    pass\n") for side in ("before", "after")], base_sha=BASE))
+            [source(side, "def check():\n    pass\n") for side in ("before", "after")], base_sha=BASE),
+            single_node=True)
         (self.bundle / "tracking-receipt.json").write_bytes(intake.encoded(confirmed_receipt(self.bundle)))
         (self.bundle / "composition-plan.json").write_bytes(b"{}")
         self.bundle.chmod(0o700)
@@ -193,6 +198,52 @@ class LateMeasurements(unittest.TestCase):
         Path(grant["receipt"]).write_bytes(intake.encoded(dict(receipt, factor="1.50")))
         with self.assertRaises(MeasurementError):
             sources.collect(target, grant, api)
+
+    def test_scoped_counts_replay_one_patch_with_the_original_gate_and_ci(self):
+        self.publish_primary(ci=True, gate=True)
+        target, *_ = delivery.load_original(self.root, self.row)
+        report, receipt, grant = paired(target, self.api.blobs)
+        grant.update(source_id=next(s["id"] for s in target.sources if s["side"] == "after"),
+                     architecture_id="#App")
+        for key, data in (("report", report), ("receipt", receipt)):
+            path = self.base / (key + ".json")
+            path.write_bytes(intake.encoded(data))
+            path.chmod(0o600)
+            grant[key] = str(path)
+        self.config["profiles"].append(grant)
+        self.configure()
+        self.assertIsNone(sources.collect(target, dict(grant, review=dict(grant["review"], pr=43)), self.api))
+        self.assertEqual(scheduler.tick(self.path, expected_digest=self.digest)["status"], "published")
+        directory, = (self.extra / "plans").iterdir()
+        plan = json.loads((directory / "plan.json").read_bytes())
+        self.assertEqual(plan["measurement_renderer"], 2)
+        self.broker(directory, self.digest)
+        self.assertEqual(len(self.writer.calls), 1)
+        body = self.writer.calls[0][2]
+        self.assertIn(self.preview.decode(), body)
+        self.assertLess(body.index("CorrectItems"), body.index("CompleteResults"))
+        self.assertLess(body.index("CompleteResults"), body.index("CI ·"))
+        self.assertLess(body.index("CI ·"), body.index(GATE))
+        self.assertEqual(self.primary.read_bytes(), self.receipt)
+        self.assertNotIn(str(self.base), body)
+        plan["measurement_renderer"] = 1
+        (directory / "plan.json").write_bytes(intake.encoded(plan))
+        with self.assertRaises(publication.PublicationError):
+            self.broker(directory, self.digest)
+
+    def test_grants_never_promote_a_metric_or_mix_experiment_profiles(self):
+        target, api = projection(), BlobAPI()
+        _, _, grant = paired(target, api)
+        grant.update(receipt=str(self.path), report=str(self.path))
+        for change in (dict(display="single_build_goals.v1"), dict(declaration_revision=BASE),
+                       dict(metrics=dict(grant["metrics"], consumer=grant["metrics"]["local"]))):
+            with self.assertRaises(MeasurementError):
+                sources.check_profile(dict(grant, **change))
+        _, other = experiment(target, api)
+        self.config["profiles"] = [grant, dict(other, receipt=str(self.path), report=str(self.path))]
+        self.configure()
+        with self.assertRaises(MeasurementError):
+            scheduler.load_config(self.path)
 
     def test_untrusted_run_and_duplicate_artifacts_are_rejected(self):
         self.publish_primary()

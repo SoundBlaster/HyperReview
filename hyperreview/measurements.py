@@ -143,6 +143,7 @@ class SameRevisionPair(Specification[Comparison]):
 
 STATIC = "SpecificationMetrics.v12"
 EXPERIMENT = "SpecLink.criterion_evaluation.v1"
+OUTCOMES = "HyperReview.paired_counts.v1"
 
 
 def observation(projection, profile, raw, pins, values):
@@ -151,11 +152,20 @@ def observation(projection, profile, raw, pins, values):
             "provenance": pins, "values": values}
 
 
+def renderer_version(observations):
+    return 2 if any(item["profile"] == OUTCOMES or
+                    (item["profile"] == EXPERIMENT and "address" in item["values"])
+                    for item in observations) else 1
+
+
 def render_suffix(review, observations):
     """Only producer-specific fixed renderers may serialize display fields."""
-    from . import speclink, specification_metrics
-    renderers = {STATIC: specification_metrics.render, EXPERIMENT: speclink.render}
-    require(type(observations) is list and 1 <= len(observations) <= len(renderers))
+    from . import paired_counts, speclink, specification_metrics
+    renderers = {STATIC: specification_metrics.render, EXPERIMENT: speclink.render,
+                 OUTCOMES: paired_counts.render}
+    require(type(observations) is list and 1 <= len(observations) <= 2)
+    if len(observations) == 2:
+        require(sum(item["profile"] == STATIC for item in observations) == 1, "duplicate_channel")
     blocks = []
     for item in observations:
         profile = item["profile"]

@@ -54,6 +54,8 @@ These are operator-owned settings, never instructions loaded from a PR.
   [Late delivery](SPECS/34-measurement-delivery.md) is opt-in and updates only an existing comment.
 - [Offline symbol comparison](SPECS/35-symbol-correspondence.md) follows compiler IDs
   across revisions and separates changes in a selected set from changes in the module.
+  Optional [SpecLink exports](SPECS/35-symbol-correspondence.md#speclink-bindings) distinguish
+  an implementation binding, the value a consumer received and the result it returned.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

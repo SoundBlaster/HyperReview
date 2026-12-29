@@ -20,6 +20,10 @@ def main(argv=None):
     symbols = commands.add_parser("symbols")
     symbols.add_argument("--base-sha", required=True)
     symbols.add_argument("--head-sha", required=True)
+    symbols.add_argument("--before-bindings-sha256")
+    symbols.add_argument("--after-bindings-sha256")
+    symbols.add_argument("--unverified-selection", action="store_true",
+                         help="Replay historical selections as addresses only, discarding role claims")
     for command in (metrics, experiment, symbols):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
@@ -34,7 +38,10 @@ def main(argv=None):
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
         elif args.profile == "symbols":
-            result = symbol_graph.compare(args.input, args.sha256, args.base_sha, args.head_sha)
+            result = symbol_graph.compare(args.input, args.sha256, args.base_sha, args.head_sha,
+                                          before_pin=args.before_bindings_sha256,
+                                          after_pin=args.after_bindings_sha256,
+                                          addresses_only=args.unverified_selection)
             files = {"symbols.json": intake.encoded(result),
                      "symbols.md": symbol_graph.render(result).encode()}
         else:

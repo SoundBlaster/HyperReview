@@ -29,6 +29,7 @@ HyperReview#hyperreview
     ScopeCheck#scope
     SymbolCorrespondence
       SwiftSymbolGraph
+      SpecLinkBindings
     MeasurementBinding
       StaticComparison
       ExperimentBinding

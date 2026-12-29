@@ -76,14 +76,82 @@ used in this experiment has these fields.
 | `fixtureRevision`, `admission` | Preserve the 40-hex fixture identifier separately from Git. Require `not_evaluated`. |
 | `addresses` | 1–256 unique IDs. Each `precise`, `kind`, dot-joined `symbol`, relative `path` suffix and one-based `line` must agree with the graph. Retain operator-supplied `role` and `basis` per side. |
 
-The selection is supplied externally. Its role labels and relevance remain
-operator claims. In this mode the JSON lists the union of selected IDs and
-preserves both graph occurrences even if one selection drops an ID. Counts
-for the whole module remain separate. A signature candidate stays a candidate.
+The selection is supplied externally. Plain role labels and rationale remain
+operator claims (`role_source=operator_unverified`). Addresses with `element`
+or `passportRole` require the independent exports below. Replay historical
+selections without exports using `--unverified-selection`. That option discards
+all role, element and basis claims (`role_source=discarded`). It cannot be
+combined with export pins. In both modes the JSON lists the union of selected
+IDs and preserves both graph occurrences even if one selection drops an ID.
+Counts for the whole module remain separate. A signature candidate stays a candidate.
+
+## SpecLink bindings
+
+Obtain one [SpecLink export][producer] per **prepared build**. Store the two
+owner-private files `before.bindings.json` and `after.bindings.json` beside
+the graphs, each at most 128 KiB. Obtain their SHA-256 pins independently
+from the trusted export step. Retaining pins in the editable pair alone would
+let someone relabel a selection and recompute every checksum.
+
+```sh
+python -m hyperreview.measurement_replay symbols \
+  --input "$PRIVATE/pair.json" --sha256 "$MANIFEST_SHA256" \
+  --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA" \
+  --before-bindings-sha256 "$BEFORE_EXPORT_SHA256" \
+  --after-bindings-sha256 "$AFTER_EXPORT_SHA256" \
+  --output-root "$PRIVATE/results"
+```
+
+With just the graphs, pair and exports, the consumer derives the selection
+from the exports. With separate selections it requires exact agreement. In
+both cases use the original file bytes. A failed check creates no report.
+
+| Question | Required evidence |
+|---|---|
+| Which declaration is bound? | Each `speclink.symbol_bindings.v1` export identifies the repository, revision, variant, build profile, graph, module, generator, fixture, passport, feature, criterion and binding. Each assignment must match the plan slot, passport role, element, precise ID, kind, name, relative path and one-based line and column. |
+| Was the owner entered? | Report the producer's per-operation journal hit separately. A declared method or a graph match cannot supply a hit. |
+| Did the value reach the consumer? | Compare the linked decision and consumer argument even if the return was missing. Both can disagree with the requested value while still agreeing with each other. |
+| What returned? | Keep the observed output and its provider verdict. An output beyond a missing input remains visible with `?`. A refusal carries no consumer or output claim. |
+
+In the observation's `values` map an absent key means the event is missing.
+A present `null` means the event exists but the producer withheld its code.
+Only an unassessed value can be withheld. The saved replay below explicitly
+allowed the client's public decision and label codes for gap and refusal cases.
+
+**Readiness criterion.** Change a role and recompute the selection and pair
+digests. Replay with the independently retained export pins must fail, including
+when two valid roles trade places. A caller cannot discard the pins and keep
+passport claims. See [regression cases](../tests/test_symbol_bindings.py).
+
+Only `provider_reported` observations with admission `not_evaluated` qualify.
+Git revisions come from the operator. Each receipt separately identifies
+the prepared inputs, binary and evidence digests. The consumer checks
+consistency with the pinned bytes. It has no independent knowledge of the
+build process or raw journal. Authenticating the producer and distributing
+pins remain open requirements before any automated integration.
+
+### Saved variant replay
+
+The [#58](https://github.com/0al-spec/SpecLink/pull/58) `declared-lean`
+variant at `3799471f8ddc` and [#59](https://github.com/0al-spec/SpecLink/pull/59)
+`spec-object` at `98dbdf3a3ef4` shared 55 module IDs and all three earlier
+bound IDs. `Binding.callAsFunction(_:)` existed on both sides. Its additional
+`prepare` binding and nine owner entries were visible only on the second side.
+Replaying the exports with and without the old selections produced identical
+Markdown. Substituted role, wrong line and stale selection controls all failed.
+
+Each build supplied nine deliberate cases. In `masked` the renderer received
+`standard` after an `express` decision but returned `EXPRESS`. In `output` it
+received `express` and returned `STANDARD`. In `gap` a visible `EXPRESS` left
+delivery unknown. These cases exercise the diagnostic and do not estimate a
+product failure rate.
+
+[producer]: https://github.com/0al-spec/SpecLink/blob/7f125c8c4e8b3b59308eccca5f969505e45b710e/Experiments/SymbolBindings/README.md
 
 ## Development replay · Swift 6.4
 
-The `ParcelKit` graphs include internal declarations, with Debug settings
+These historical replays use `--unverified-selection`. The `ParcelKit`
+graphs include internal declarations, with Debug settings
 on arm64 macOS. Each `priority-service` selection contains 11 addresses
 from the local passport, signatures, binding and catalog checks.
 

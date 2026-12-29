@@ -539,7 +539,10 @@ def _decode_events(raw):
             # Accept this exact fail-closed notice once, before any model turn; no action
             # or other error is made acceptable by this compatibility exception.
             if (kind == "item.completed" and set(event) == {"type", "item"}
-                    and type(item) is dict and set(item) == {"id", "type", "message"}
+                    and type(item) is dict
+                    and (set(item) == {"id", "type", "message"}
+                         or (set(item) == {"id", "type", "message", "severity"}
+                             and item["severity"] == "warning"))
                     and item["type"] == "error"
                     and item["message"] == _DISABLED_CODE_MODE_DIAGNOSTIC
                     and type(item["id"]) is str

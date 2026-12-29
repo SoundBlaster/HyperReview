@@ -86,6 +86,16 @@ ShadowTriage:
 '#hypercode-validator':
   ir_version: 2
 
+# Private offline diagnostic, outside the model and publication paths.
+SymbolCorrespondence:
+  implementation: "hyperreview/symbol_matching.py"
+  schema: "hyperreview.symbol_comparison.v1"
+  publication: false
+
+SwiftSymbolGraph:
+  implementation: "hyperreview/symbol_graph.py"
+  identity: "identifier.precise"
+
 # Optional evidence for the reviewed product, outside model input.
 MeasurementBinding:
   schema: "hyperreview.measurement.v1"
@@ -365,6 +375,13 @@ CuratedCases:
     reasoning_effort: string
   '#hypercode-validator':
     ir_version: int >= 2 <= 2
+  SymbolCorrespondence:
+    implementation: string
+    schema: string
+    publication: bool
+  SwiftSymbolGraph:
+    implementation: string
+    identity: string
   MeasurementBinding:
     schema: string
     requires: string

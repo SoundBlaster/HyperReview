@@ -26,6 +26,7 @@ projections HyperReview will create for analyzed PRs.
 | `#provenance` / `#scope` | Check references and coverage disclosures | HR-DATA-003 |
 | `ExperimentBinding` | Check the aggregate, authored selector, output and revision against operator evidence | [HR-EXP-001–003](32-experiment-evidence.md) |
 | `CriterionBinding` / `PairedCounts` | Resolve each measured criterion at its own declaration and check the comparison scope | [HR-MEASURE-004](33-measurements.md#hr-measure-004--separate-component-and-consumer-results) |
+| `SymbolCorrespondence` / `SwiftSymbolGraph` | Match exact compiler IDs in two comparable snapshots during private replay | [HR-SYMBOL-001](35-symbol-correspondence.md) |
 | `#artifacts` | Assemble a reproducible analysis result | HR-DATA-005 |
 | `#renderer` / `#preview` | Render a local explanatory comment | HR-PROD-004 |
 | `ExperimentSummary` | Keep `LocalMeasurement` and `ConsumerOutcome` separate in the collapsed report | [HR-EXP-004–005](32-experiment-evidence.md) |

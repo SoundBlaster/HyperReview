@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from . import intake, publication, specification_metrics, speclink, worker
+from . import intake, publication, specification_metrics, speclink, symbol_graph, worker
 from .feedback import FeedbackError
 from .measurements import private_input, read_projection, render_suffix
 from .storage import StorageError, write_bundle
@@ -17,7 +17,10 @@ def main(argv=None):
     metrics.add_argument("--preview-sha256", required=True)
     experiment = commands.add_parser("speclink")
     experiment.add_argument("--review-digest", required=True)
-    for command in (metrics, experiment):
+    symbols = commands.add_parser("symbols")
+    symbols.add_argument("--base-sha", required=True)
+    symbols.add_argument("--head-sha", required=True)
+    for command in (metrics, experiment, symbols):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
         command.add_argument("--output-root", type=Path, required=True)
@@ -30,6 +33,10 @@ def main(argv=None):
             record = specification_metrics.collect(projection, raw, args.sha256)
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
+        elif args.profile == "symbols":
+            result = symbol_graph.compare(args.input, args.sha256, args.base_sha, args.head_sha)
+            files = {"symbols.json": intake.encoded(result),
+                     "symbols.md": symbol_graph.render(result).encode()}
         else:
             report = speclink.decode(private_input(args.input, speclink.REPORT_LIMIT),
                                      args.sha256, args.review_digest)

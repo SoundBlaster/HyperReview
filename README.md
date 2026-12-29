@@ -52,6 +52,8 @@ These are operator-owned settings, never instructions loaded from a PR.
   can show whether a local change reached the user. Each measured criterion
   has a declaration revision, a specification node and an acceptance pointer.
   [Late delivery](SPECS/34-measurement-delivery.md) is opt-in and updates only an existing comment.
+- [Offline symbol comparison](SPECS/35-symbol-correspondence.md) follows compiler IDs
+  across revisions and separates changes in a selected set from changes in the module.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

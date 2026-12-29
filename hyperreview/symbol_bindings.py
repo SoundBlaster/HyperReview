@@ -74,7 +74,7 @@ def _operation(row, has_owner):
             and _code(row["case"]) and hex_id(row["operation"]) and hex_id(row["evidence"]))
     values, verdicts = row["values"], row["verdicts"]
     require(type(values) is dict and type(verdicts) is dict
-            and all(_code(v) for v in values.values())
+            and all(_code(value) or (value is None and slot not in verdicts) for slot, value in values.items())
             and all(v in ("match", "mismatch") for v in verdicts.values()))
     delivery = row["delivery"]
     if delivery == "refused":
@@ -83,8 +83,8 @@ def _operation(row, has_owner):
         require(set(values) in (set(), {"decision"}, {"decision", "output"})
                 and set(verdicts) == set(values) - {"output"})
     else:
-        require(delivery in ("received", "changed") and set(values) == set(_SLOTS)
-                and set(verdicts) == set(_SLOTS)
+        require(delivery in ("received", "changed") and set(values) in (set(_SLOTS), set(_SLOTS[:2]))
+                and values.keys() == verdicts.keys()
                 and (delivery == "received") == (values["decision"] == values["consumer"]))
     return row
 
@@ -130,6 +130,8 @@ def attach(result, before, after):
 def _actual(row, slot):
     if slot not in row["values"]:
         return "—"
+    if row["values"][slot] is None:
+        return "скрыто"
     mark = {"match": "✓", "mismatch": "✗", None: "?"}[row["verdicts"].get(slot)]
     return f"`{row['values'][slot]}` {mark}"
 
@@ -148,9 +150,9 @@ def _summary(rows):
     wrong = sum(r["verdicts"].get("output") == "mismatch" for r in rows)
     known = sum("output" in r["verdicts"] for r in rows)
     output = f"Расхождения результата — {wrong} из {known}." if known else "Результат не оценён."
-    return (f"**После · {len(rows)} операций.** Аргумент совпал с решением в {counts['received']}, "
-            f"изменился в {counts['changed']}. Отказов — {counts['refused']}, "
-            f"неполных цепочек — {counts['unavailable']}. {output}")
+    return (f"**После · всего операций — {len(rows)}.** Совпадений аргумента с решением — {counts['received']}, "
+            f"расхождений — {counts['changed']}. Отказов — {counts['refused']}, "
+            f"без данных о передаче — {counts['unavailable']}. {output}")
 
 
 def render(result):
@@ -172,7 +174,8 @@ def render(result):
                      f"| {_location(symbol['after'], new)} |")
     lines += ["", "### Получение решения и результат", "",
               "✓ и ✗ показывают сверку с ожиданием по отчёту поставщика. "
-              "Знак ? означает, что сравнения нет. Прочерк означает отсутствие наблюдения."]
+              "Знак ? означает, что сравнения нет. Прочерк означает отсутствие наблюдения. "
+              "Если значение скрыто, событие зарегистрировано."]
     for side, title in (("after", "После"), ("before", "До")):
         rows = result["bindings"][side]["observations"]
         lines += ["", f"**{title}**", ""]

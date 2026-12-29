@@ -88,7 +88,7 @@ Counts for the whole module remain separate. A signature candidate stays a candi
 ## SpecLink bindings
 
 Obtain one [SpecLink export][producer] per **prepared build**. Store the two
-owner-private files `before.bindings.json</bt> and `after.bindings.json</bt> beside
+owner-private files `before.bindings.json` and `after.bindings.json` beside
 the graphs, each at most 128 KiB. Obtain their SHA-256 pins independently
 from the trusted export step. Retaining pins in the editable pair alone would
 let someone relabel a selection and recompute every checksum.
@@ -108,17 +108,22 @@ both cases use the original file bytes. A failed check creates no report.
 
 | Question | Required evidence |
 |---|---|
-| Which declaration is bound? | Each `speclink.symbol_bindings.v1</bt> export identifies the repository, revision, variant, build profile, graph, module, generator, fixture, passport, feature, criterion and binding. Each assignment must match the plan slot, passport role, element, precise ID, kind, name, relative path and one-based line and column. |
+| Which declaration is bound? | Each `speclink.symbol_bindings.v1` export identifies the repository, revision, variant, build profile, graph, module, generator, fixture, passport, feature, criterion and binding. Each assignment must match the plan slot, passport role, element, precise ID, kind, name, relative path and one-based line and column. |
 | Was the owner entered? | Report the producer's per-operation journal hit separately. A declared method or a graph match cannot supply a hit. |
-| Did the value reach the consumer? | On a linked chain, compare the actual decision and actual consumer argument. Both can disagree with the requested value while still agreeing with each other. |
-| What returned? | Keep the observed output and its provider verdict. An output beyond a missing input remains visible with `?</bt>. A refusal carries no consumer or output claim. |
+| Did the value reach the consumer? | Compare the linked decision and consumer argument even if the return was missing. Both can disagree with the requested value while still agreeing with each other. |
+| What returned? | Keep the observed output and its provider verdict. An output beyond a missing input remains visible with `?`. A refusal carries no consumer or output claim. |
+
+In the observation's `values` map an absent key means the event is missing.
+A present `null` means the event exists but the producer withheld its code.
+Only an unassessed value can be withheld. The saved replay below explicitly
+allowed the client's public decision and label codes for gap and refusal cases.
 
 **Readiness criterion.** Change a role and recompute the selection and pair
 digests. Replay with the independently retained export pins must fail, including
 when two valid roles trade places. A caller cannot discard the pins and keep
 passport claims. See [regression cases](../tests/test_symbol_bindings.py).
 
-Only `provider_reported</bt> observations with admission `not_evaluated</bt> qualify.
+Only `provider_reported` observations with admission `not_evaluated` qualify.
 Git revisions come from the operator. Each receipt separately identifies
 the prepared inputs, binary and evidence digests. The consumer checks
 consistency with the pinned bytes. It has no independent knowledge of the
@@ -127,9 +132,9 @@ pins remain open requirements before any automated integration.
 
 ### Saved variant replay
 
-The [#58](https://github.com/0al-spec/SpecLink/pull/58) `declared-lean</bt>
-variant at `3799471f8ddc</bt> and [#59](https://github.com/0al-spec/SpecLink/pull/59)
-`spec-object</bt> at `98dbdf3a3ef4</bt> shared 55 module IDs and all three earlier
+The [#58](https://github.com/0al-spec/SpecLink/pull/58) `declared-lean`
+variant at `3799471f8ddc` and [#59](https://github.com/0al-spec/SpecLink/pull/59)
+`spec-object` at `98dbdf3a3ef4` shared 55 module IDs and all three earlier
 bound IDs. `Binding.callAsFunction(_:)` existed on both sides. Its additional
 `prepare` binding and nine owner entries were visible only on the second side.
 Replaying the exports with and without the old selections produced identical
@@ -141,7 +146,7 @@ received `express` and returned `STANDARD`. In `gap` a visible `EXPRESS` left
 delivery unknown. These cases exercise the diagnostic and do not estimate a
 product failure rate.
 
-[producer]: https://github.com/0al-spec/SpecLink/blob/9604e1c0df4a14580a26a5835cc9a99c607d5255/Experiments/SymbolBindings/README.md
+[producer]: https://github.com/0al-spec/SpecLink/blob/7f125c8c4e8b3b59308eccca5f969505e45b710e/Experiments/SymbolBindings/README.md
 
 ## Development replay · Swift 6.4
 

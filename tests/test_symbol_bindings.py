@@ -200,3 +200,18 @@ class SymbolBindingTests(unittest.TestCase):
             self.pin_exports()
             with self.assertRaises(MeasurementError):
                 self.compare()
+
+    def test_withheld_code_missing_event_and_observed_input_are_distinct(self):
+        rows = self.exports["after"]["observations"]
+        rows[2]["values"]["output"] = None
+        rows[3]["values"]["decision"] = None
+        rows.append(operation("no_return", "deny", "allow", None, "changed", "match", "mismatch"))
+        self.pin_exports()
+        text = symbol_graph.render(self.compare())
+        self.assertIn("`gap` | `deny` ✓ | — | нет полной цепочки | скрыто", text)
+        self.assertIn("`refusal` | скрыто | — | отказ | —", text)
+        self.assertIn("`no_return` | `deny` ✓ | `allow` ✗ | изменено | —", text)
+        rows[-1]["values"]["consumer"] = None
+        self.pin_exports()
+        with self.assertRaises(MeasurementError):
+            self.compare()

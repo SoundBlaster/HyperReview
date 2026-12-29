@@ -8,7 +8,7 @@ from urllib.parse import quote
 from . import intake, model_contract, relation_sheet, source_analysis, relation_plan
 
 
-COMPACT_RENDER_VERSION = "compact-v14"
+COMPACT_RENDER_VERSION = "compact-v15"
 _SMALL_PROJECTION_LINES = 40
 
 
@@ -107,6 +107,7 @@ def _relation_table(request, result):
         explanations = [value for value in result["limitations"] if value.startswith(relation_plan.EMPTY_PREFIX)]
         return ["\n## Связи и основания\n", *(_text(value) + "\n" for value in explanations)] if explanations else []
     sources = {source["id"]: source for source in request["sources"]}
+    facts = {fact["id"]: fact for fact in request.get("declared_facts", [])}
     lines = ["\n## Связи и основания\n",
              "Связи описаны отдельно от вложенности `.hc`; основания — в правой колонке.\n",
              "| Связь | Что видно в источниках | Основания |",
@@ -114,6 +115,14 @@ def _relation_table(request, result):
     for claim in claims[:6]:
         groups = {}
         for ref in claim["source_refs"]:
+            if ref in facts:
+                fact = facts[ref]
+                url = _source_url(request, fact)
+                locations = groups.setdefault(fact["path"], {})
+                pointers = ", ".join(_text(fact[key]) for key in
+                                     ("subject_pointer", "predicate_pointer", "object_pointer", "object_kind_pointer"))
+                locations[url] = f"[JSON]({url}) · поля {pointers}"
+                continue
             source = sources[ref]
             spans = source_analysis.citation_spans(source, claim["text"] + " " + claim["scope"])
             locations = groups.setdefault(source["path"], {})

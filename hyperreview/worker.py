@@ -232,7 +232,8 @@ def _transition(db, candidate, state, now, failure_code=None):
 def _pipeline():
     code = {name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
             for name in ("worker.py", "worker_task_eligibility.py", "worker_empty_source_policy.py", "intake.py",
-                         "model_contract.py", "pr_eligibility.py", "declarative_intake.py", "declarative_facts.py")}
+                         "model_contract.py", "pr_eligibility.py", "declarative_intake.py", "declarative_facts.py",
+                         "declared_request.py")}
     return intake.digest({"task_schema": TASK_SCHEMA, "code": code,
                           "intake_policy": intake.POLICY,
                           "request_schema": model_contract.REQUEST_SCHEMA,

@@ -47,10 +47,7 @@ duplicate keys, sensitive text, excess nesting and oversized inputs. These
 fixtures are development examples, not blind evaluation or proof that the
 reviewer can ingest the full PR. No model or live worker is invoked.
 
-Before model or publication integration, independently review schema/grant
-authority, parser resource limits and confidentiality. A separate change must
-define source references and presentation for these facts before passing them
-to a model or publishing them, and must implement any broader format support.
+Broader formats require separate authority, parsing and confidentiality review.
 
 ## Opt-in intake grant
 
@@ -92,3 +89,20 @@ When the evidence budget cannot fit even an individual omission entry, intake
 continues and sets `scope.declarative_evidence_limited` to `true`; the preview
 reports that some granted evidence was omitted. A missing entry must not be
 interpreted as an absence of declarations.
+
+## Model request and presentation
+
+For an all-eligible-sources request, the adapter can include bounded selected
+facts as `declared_facts`, carrying both Git blob identity and JSON Pointers.
+An operator-selected path slice does not carry these facts. No raw JSON document
+is added. Facts that cannot fit the request budget are omitted with a bounded
+reason. This feature remains disabled unless the operator grants intake above.
+
+The model may cite one fact as a `declared_relation`, copying its subject and
+object exactly. The resulting `.hcs` preserves the predicate and the review
+links the pinned file alongside all four field pointers. The link opens the
+file, not an automatically highlighted JSON Pointer. Such a declaration is not
+proof that its target exists or that a call happened. Source verification and
+the grant occur at intake; downstream digests bind the transformed record and
+do not independently re-read the blob. A request still requires ordinary source
+records to support architecture nodes.

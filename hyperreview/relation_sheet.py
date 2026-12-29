@@ -25,6 +25,8 @@ def build(request, result):
     if type(result) is not dict or type(result.get("claims")) is not list:
         raise ValueError("relationship claims are malformed")
     sources = {source["id"]: source["side"] for source in request["sources"]}
+    facts = {fact["id"]: fact for fact in request.get("declared_facts", [])}
+    sources.update({key: fact["side"] for key, fact in facts.items()})
     identities = {entry["architecture_id"]: entry for entry in result["identity_map"]}
     role_counts = {side: {} for side in ("before", "after")}
     for entry in result["identity_map"]:
@@ -65,8 +67,14 @@ def build(request, result):
         if not _IDENTITY.fullmatch(owner_id):
             raise ValueError("relationship owner identity is invalid")
         selector = role if role_counts[side][role] == 1 else "'" + owner_id + "'"
+        text = _line(claim.get("text"), 400)
+        if kind == "declared_relation":
+            if len(refs) != 1 or refs[0] not in facts:
+                raise ValueError("declared relation requires a granted fact")
+            text = _line(facts[refs[0]]["subject"] + " — " + facts[refs[0]]["predicate"]
+                         + " → " + facts[refs[0]]["object"], 600)
         rows[side].append((selector, owner_id, role, kind,
-                           _line(claim.get("text"), 400),
+                           text,
                            _line(claim.get("scope"), 1200),
                            _line(", ".join(refs), 600)))
 

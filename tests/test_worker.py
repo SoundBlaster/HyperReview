@@ -107,7 +107,7 @@ class WorkerTests(unittest.TestCase):
         with self.assertRaises(worker.WorkerError):
             worker.load_config(self.config)
 
-    def test_worker_retains_granted_facts_without_passing_them_to_model(self):
+    def test_worker_passes_only_granted_facts_to_model(self):
         from test_declarative_intake import DeclaredGitHub, grant
 
         class DeclaredWorker(DeclaredGitHub):
@@ -127,7 +127,8 @@ class WorkerTests(unittest.TestCase):
         request = json.loads((bundle / "request.json").read_text())
         self.assertEqual(evidence["declarative_evidence"][0]["status"], "extracted")
         self.assertNotIn("declarative_evidence", request)
-        self.assertNotIn("proposal::0244-product-graph-lenses", json.dumps(request))
+        self.assertEqual(len(request["declared_facts"]), 2)
+        self.assertEqual(request["declared_facts"][0]["subject"], "proposal::0244-product-graph-lenses")
 
     def test_reenabled_candidate_without_artifacts_retries_with_remaining_budget(self):
         self.tick()

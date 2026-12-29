@@ -96,6 +96,11 @@ SwiftSymbolGraph:
   implementation: "hyperreview/symbol_graph.py"
   identity: "identifier.precise"
 
+SpecLinkBindings:
+  implementation: "hyperreview/symbol_bindings.py"
+  producer_contract: "speclink.symbol_bindings.v1"
+  admission: "not_evaluated"
+
 # Optional evidence for the reviewed product, outside model input.
 MeasurementBinding:
   schema: "hyperreview.measurement.v1"
@@ -382,6 +387,10 @@ CuratedCases:
   SwiftSymbolGraph:
     implementation: string
     identity: string
+  SpecLinkBindings:
+    implementation: string
+    producer_contract: string
+    admission: string
   MeasurementBinding:
     schema: string
     requires: string

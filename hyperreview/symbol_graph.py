@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import re
 from urllib.parse import unquote, urlsplit
 
-from . import intake
+from . import intake, symbol_bindings
 from .feedback import _parse_json_bytes
 from .measurements import count, hex_id, label, private_input, require, sha, source_path
 from .symbol_matching import Pair, Scope, match
@@ -17,6 +17,7 @@ class Snapshot:
     selection: dict | None = None
     lens: tuple | None = None
     fixture: str | None = None
+    receipt: dict | None = None
 
 
 def _read(path, pin, limit):
@@ -65,7 +66,7 @@ def _index(graph):
             if uri.scheme == "file" and not uri.netloc and not uri.query and not uri.fragment:
                 path = unquote(uri.path, errors="strict")
                 require(path.startswith("/") and not {".", ".."}.intersection(path.split("/")))
-                paths[key] = path
+                paths[key] = (path, loc["position"].get("character"))
                 symbol["line"] = count(loc["position"]["line"]) + 1
                 filename = path.rsplit("/", 1)[-1]
                 if source_path(filename):
@@ -74,7 +75,7 @@ def _index(graph):
     return symbols, paths
 
 
-def _selection(report, scope, side, symbols, paths):
+def _selection(report, scope, side, symbols, paths, *, receipt=None, addresses_only=False):
     require(report["module"] == scope.module and report["graphTool"] == scope.generator
             and report["graphDigest"] == "sha256:" + side["graph_sha256"]
             and report["admission"] == "not_evaluated", "unbound_selection")
@@ -87,39 +88,60 @@ def _selection(report, scope, side, symbols, paths):
     for address in addresses:
         key, path = address["precise"], address["path"]
         require(key not in selected and key in paths and source_path(path)
-                and paths[key].endswith("/" + path)
+                and paths[key][0].endswith("/" + path)
                 and symbols[key]["line"] == count(address["line"], 1)
                 and symbols[key]["kind"] == address["kind"]
                 and symbols[key]["name"] == address["symbol"], "invalid_symbol_address")
-        selected[key] = {"role": _text(address["role"], 96), "basis": _text(address["basis"]),
-                         "path": path}
+        selected[key] = {"path": path}
+        if addresses_only:
+            continue
+        if receipt:
+            require(count(paths[key][1]) + 1 == count(address["column"], 1), "invalid_symbol_address")
+            selected[key].update(column=address["column"], role=address["role"], element=address["element"],
+                                 passportRole=address["passportRole"], basis="speclink_export")
+        else:
+            require("element" not in address and "passportRole" not in address,
+                    "passport_claim_requires_export")
+            selected[key].update(role=_text(address["role"], 96), basis=_text(address["basis"]))
     definition = _text(report["criterion"]["text"], 2048)
     return Snapshot(scope, symbols, selected, (criterion, binding, intake.digest(definition)),
-                    report["fixtureRevision"])
+                    report["fixtureRevision"], receipt)
 
 
-def _load(directory, name, side):
+def _load(directory, name, side, repository, pin, addresses_only):
     fields = {"revision", "variant", "profile", "graph_sha256"}
     require(set(side) in (fields, fields | {"selection_sha256"}))
     require(hex_id(side["revision"], 40) and label(side["variant"]))
     graph = _read(directory / f"{name}.symbols.json", side["graph_sha256"], 16 * 1024**2)
     scope = _scope(graph, side["profile"])
     symbols, paths = _index(graph)
-    if "selection_sha256" not in side:
+    report = receipt = None
+    if "selection_sha256" in side:
+        report = _read(directory / f"{name}.selection.json", side["selection_sha256"], 256 * 1024)
+    if pin is not None:
+        data = _read(directory / f"{name}.bindings.json", pin, 128 * 1024)
+        derived = symbol_bindings.addresses(data)
+        if report is None:
+            report = derived
+        receipt = symbol_bindings.validate(data, pin, report, repository, side)
+    if report is None:
+        require(not addresses_only, "missing_selection")
         return Snapshot(scope, symbols)
-    report = _read(directory / f"{name}.selection.json", side["selection_sha256"], 256 * 1024)
-    return _selection(report, scope, side, symbols, paths)
+    return _selection(report, scope, side, symbols, paths, receipt=receipt, addresses_only=addresses_only)
 
 
-def compare(path, pin, base, head):
+def compare(path, pin, base, head, *, before_pin=None, after_pin=None, addresses_only=False):
+    require((before_pin is None) == (after_pin is None) and not (addresses_only and before_pin is not None),
+            "incomplete_binding_pins")
     manifest = _read(path, pin, 8192)
     require(set(manifest) == {"schema", "repository", "before", "after"}
             and manifest["schema"] == "hyperreview.symbol_pair.v1"
             and re.fullmatch(r"[A-Za-z0-9_-]{1,100}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,99}",
                              manifest["repository"]))
     before, after = manifest["before"], manifest["after"]
-    left = _load(path.parent, "before", before)
-    right = _load(path.parent, "after", after)
+    require(("selection_sha256" in before) == ("selection_sha256" in after), "incomplete_selection")
+    left = _load(path.parent, "before", before, manifest["repository"], before_pin, addresses_only)
+    right = _load(path.parent, "after", after, manifest["repository"], after_pin, addresses_only)
     require(left.lens == right.lens, "different_selections")
     pair = Pair(left.scope, right.scope, before["revision"], after["revision"], base, head)
     result = match(pair, left.symbols, right.symbols, left.selection, right.selection)
@@ -131,6 +153,10 @@ def compare(path, pin, base, head):
         criterion, binding, definition_digest = left.lens
         result.update(criterion=criterion, binding=binding, criterion_digest=definition_digest,
                       fixture_before=left.fixture, fixture_after=right.fixture)
+        if left.receipt:
+            symbol_bindings.attach(result, left.receipt, right.receipt)
+        else:
+            result["role_source"] = "discarded" if addresses_only else "operator_unverified"
     return result
 
 
@@ -174,4 +200,8 @@ def render(result):
             if names:
                 lines += ["", f"Только в выборке {title} — {names}."]
     lines += ["", "Ревизии указаны оператором. Совпадение ID не подтверждает вызов или поведение."]
+    if "bindings" in result:
+        lines.append(symbol_bindings.render(result))
+    elif "role_source" in result:
+        lines.append("Роли не проверены. Сравнение охватывает только адреса символов.")
     return "\n".join(lines) + "\n"

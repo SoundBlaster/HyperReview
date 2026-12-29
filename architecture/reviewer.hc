@@ -27,6 +27,8 @@ HyperReview#hyperreview
     HypercodeToolchain#hypercode-validator
     ProvenanceCheck#provenance
     ScopeCheck#scope
+    SymbolCorrespondence
+      SwiftSymbolGraph
     MeasurementBinding
       StaticComparison
       ExperimentBinding

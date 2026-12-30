@@ -56,7 +56,9 @@ jobs:
       - name: Validate controlled paired projections with the real compiler
         env:
           HYPERREVIEW_TEST_COMPILER: ${{ github.workspace }}/.toolchain/hypercode/.build/debug/hypercode
-        run: python3 -m unittest discover -s tests -p test_compiled_preview.py -v
+        run: |
+          python3 -m unittest discover -s tests -p test_compiled_preview.py -v
+          python3 -m unittest discover -s tests -p test_outcome_history.py -v
 
       - name: Validate six controlled pilot boundaries
         run: |

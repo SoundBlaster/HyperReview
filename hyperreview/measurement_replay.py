@@ -3,9 +3,9 @@
 import argparse
 from pathlib import Path
 
-from . import intake, publication, specification_metrics, speclink, symbol_graph, worker
+from . import intake, measurement_sources, publication, specification_metrics, speclink, symbol_graph, worker
 from .feedback import FeedbackError
-from .measurements import private_input, read_projection, render_suffix
+from .measurements import outcome_bundle, private_input, read_projection, render_suffix
 from .storage import StorageError, write_bundle
 
 
@@ -24,7 +24,13 @@ def main(argv=None):
     symbols.add_argument("--after-bindings-sha256")
     symbols.add_argument("--unverified-selection", action="store_true",
                          help="Replay historical selections as addresses only, discarding role claims")
-    for command in (metrics, experiment, symbols):
+    outcomes = commands.add_parser("outcomes")
+    outcomes.add_argument("--repository", required=True)
+    outcomes.add_argument("--revision", required=True)
+    outcomes.add_argument("--previous", type=Path, help="Compare criterion addresses only")
+    outcomes.add_argument("--previous-sha256")
+    outcomes.add_argument("--previous-revision")
+    for command in (metrics, experiment, symbols, outcomes):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
         command.add_argument("--output-root", type=Path, required=True)
@@ -37,6 +43,16 @@ def main(argv=None):
             record = specification_metrics.collect(projection, raw, args.sha256)
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
+        elif args.profile == "outcomes":
+            history = measurement_sources.local_history(args.input, args.sha256, args.repository, args.revision)
+            previous = None
+            pins = (args.previous, args.previous_sha256, args.previous_revision)
+            if any(value is not None for value in pins):
+                if not all(pins):
+                    parser.error("Previous input requires both its digest and revision")
+                previous = measurement_sources.local_history(args.previous, args.previous_sha256,
+                                                             args.repository, args.previous_revision)
+            files = outcome_bundle(history, previous)
         elif args.profile == "symbols":
             result = symbol_graph.compare(args.input, args.sha256, args.base_sha, args.head_sha,
                                           before_pin=args.before_bindings_sha256,

@@ -106,3 +106,7 @@ nodes. Future tooling integration must preserve their IDs and status.
 
 - [Outcome history](36-outcome-history.md) compares builds in one local
   experiment and follows criterion addresses across pinned revisions.
+
+- [Outcomes across revisions](37-outcome-revisions.md) compares two local
+  experiments at matching activations and reports when the inputs differ
+  too much to compare.

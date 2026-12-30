@@ -8,14 +8,14 @@ import unittest
 from hyperreview import intake, measurement_replay, outcome_revision_preview
 from hyperreview.measurements import MeasurementError, sha
 from hyperreview.outcome_revisions import compare_revisions
-from test_outcome_history import REPO, REV, fixture, read, target
+from test_outcome_history import REPO, REV, fixture, planned, read, target
 
 
 HEAD = "b" * 40
 
 
-def independent(schedule=None):
-    data = fixture(schedule)
+def independent(schedule=None, *, legacy=False):
+    data = fixture(schedule) if legacy else planned(schedule)
     data["provenance"]["commit"] = HEAD
 
     def renew(row, *keys):
@@ -32,10 +32,66 @@ def independent(schedule=None):
 
 
 def diff(head, base=None):
-    return compare_revisions(read(base or fixture()), read(head, HEAD))
+    return compare_revisions(read(base or planned()), read(head, HEAD))
 
 
 class OutcomeRevisionTests(unittest.TestCase):
+    def test_permuting_controls_does_not_move_the_selection(self):
+        head = independent()
+        first = head["activations"][0]["obligations"][0]["attempts"]
+        first.reverse()
+        result = diff(head)
+        self.assertEqual([p["scenario_id"] for p in result["pairs"]],
+                         ["reference", "flag-off", "regression", "restored"])
+        self.assertEqual(result["head"]["timeline"][0]["attempt"], first[1]["id"])
+        self.assertIn("`reference`", outcome_revision_preview.render(result).split("<details>")[0])
+
+    def test_same_conditions_cannot_pair_a_different_selected_scenario(self):
+        head = independent()
+        event = head["activations"][0]
+        reference, control = event["obligations"][0]["attempts"]
+        self.assertEqual(reference["conditions_sha256"], control["conditions_sha256"])
+        reference["selected"], control["selected"] = False, True
+        with self.assertRaises(MeasurementError):
+            diff(head)
+        event["selected_scenario_id"] = "new-session"
+        result = diff(head)
+        self.assertEqual(result["status"], "not_comparable")
+        self.assertEqual(result["reasons"], ["scenario_id"])
+        self.assertEqual(result["pairs"], [])
+        self.assertEqual(result["base"]["timeline"][0]["scenario_id"], "reference")
+        self.assertEqual(result["head"]["timeline"][0]["scenario_id"], "new-session")
+        self.assertEqual(result["head"]["timeline"][0]["attempt"], control["id"])
+        summary = outcome_revision_preview.render(result).split("<details>")[0]
+        for text in ("`reference`", "`new-session`", "`scenario_id`"):
+            self.assertIn(text, summary)
+        self.assertNotIn("регрессия", summary)
+
+    def test_checks_disabled_and_rollback_positions_even_when_the_build_repeats(self):
+        for index in (1, 3):
+            head = independent()
+            event = head["activations"][index]
+            event["selected_scenario_id"] = "other"
+            event["obligations"][0]["attempts"][0]["scenario_id"] = "other"
+            with self.subTest(index=index):
+                result = diff(head)
+                self.assertEqual(result["reasons"], ["scenario_id"])
+                self.assertEqual(result["pairs"], [])
+
+    def test_legacy_revision_cannot_supply_scenario_identity(self):
+        for base_v1, head_v1 in ((True, True), (True, False), (False, True)):
+            with self.subTest(base_v1=base_v1, head_v1=head_v1):
+                result = diff(independent(legacy=head_v1), fixture() if base_v1 else planned())
+                self.assertEqual(result["status"], "not_comparable")
+                self.assertEqual(result["reasons"], ["scenario_id_missing"])
+                self.assertEqual(result["pairs"], [])
+                for side, legacy in (("base", base_v1), ("head", head_v1)):
+                    self.assertEqual("scenario_id" in result[side]["timeline"][0], not legacy)
+                text = outcome_revision_preview.render(result)
+                self.assertIn("scenario_id_missing", text)
+                self.assertIn("v1", text)
+                self.assertNotIn("регрессия", text)
+
     def test_same_binary_switch_fails_in_both_runs(self):
         head = independent()
         head["builds"].reverse()
@@ -54,7 +110,7 @@ class OutcomeRevisionTests(unittest.TestCase):
 
     def test_all_positions_survive_late_regression_unknown_and_recovery(self):
         builds = (0, 1, 1, 0, 1, 0, 1)
-        base = fixture(list(zip(builds, ("met", "met", "violated", "met", "unknown", "met", "unavailable"))))
+        base = planned(list(zip(builds, ("met", "met", "violated", "met", "unknown", "met", "unavailable"))))
         head = independent(list(zip(builds, ("violated", "met", "met", "violated", "violated", "met", "violated"))))
         case = head["activations"][1]["obligations"][0]["attempts"][0]
         case.update(decision=1, received=0, decision_correct=False, transferred=False)
@@ -70,7 +126,7 @@ class OutcomeRevisionTests(unittest.TestCase):
             self.assertIn(text, summary)
 
     def test_summary_reports_selected_effect_and_boundaries(self):
-        base = fixture([(0, "met"), (1, "unavailable"), (1, "unknown")])
+        base = planned([(0, "met"), (1, "unavailable"), (1, "unknown")])
         head = independent([(0, "violated"), (1, "unavailable"), (1, "met")])
         for side in (base, head):
             side["focus"].update(unit="ms", effect_role="FirstFrame")
@@ -128,7 +184,7 @@ class OutcomeRevisionTests(unittest.TestCase):
                 self.assertNotIn("регрессия", text)
 
     def test_foreign_or_reused_evidence_including_controls(self):
-        base = fixture()
+        base = planned()
         for key in ("run", "plan_sha256", "evidence_sha256", "replay_sha256"):
             with self.subTest(key=key), self.assertRaises(MeasurementError):
                 head = independent()
@@ -157,7 +213,7 @@ class OutcomeRevisionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder).resolve()
             args = ["outcome-diff", "--repository", REPO, "--output-root", str(root / "results")]
-            for name, data in (("base", fixture()), ("head", independent())):
+            for name, data in (("base", planned()), ("head", independent())):
                 path = root / f"{name}.json"
                 raw = intake.encoded(data)
                 path.write_bytes(raw)
@@ -172,6 +228,17 @@ class OutcomeRevisionTests(unittest.TestCase):
                     measurement_replay.main(invalid)
             self.assertFalse((root / "results").exists())
             head_path = root / "head.json"
+            original = head_path.read_bytes()
+            invalid = independent()
+            invalid["activations"][0]["selected_scenario_id"] = "new-session"
+            raw = intake.encoded(invalid)
+            head_path.write_bytes(raw)
+            changed = args.copy()
+            changed[changed.index("--head-sha256") + 1] = sha(raw)
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                measurement_replay.main(changed)
+            self.assertFalse((root / "results").exists())
+            head_path.write_bytes(original)
             head_path.chmod(0o644)
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 measurement_replay.main(args)

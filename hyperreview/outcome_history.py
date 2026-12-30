@@ -11,6 +11,7 @@ from .measurements import count, hex_id, label, require, sha
 LIMIT = 128 * 1024
 ROLES = ("feature_role", "decision_role", "consumer_role", "effect_role")
 OUTCOMES = ("met", "violated", "unavailable", "unknown")
+V2 = "speclink.outcome_history.v2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,9 +70,19 @@ def _builds(rows):
     return artifacts
 
 
-def _attempt(item, enabled, seen):
+def _scenario(value):
+    require(type(value) is str and re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", value), "invalid_scenario_id")
+    return value
+
+
+def _attempt(item, enabled, seen, scenarios):
     _fields(item, "id operation journal_sha256 conditions_sha256 expected decision received effect "
-            "executed selected decision_correct transferred outcome gap last")
+            "executed selected decision_correct transferred outcome gap last" +
+            (" scenario_id" if scenarios is not None else ""))
+    if scenarios is not None:
+        scenario = _scenario(item["scenario_id"])
+        require(scenario not in scenarios, "duplicate_scenario_id")
+        scenarios.add(scenario)
     for key in ("id", "operation", "journal_sha256"):
         _unique(item[key], seen)
     count(item["expected"])
@@ -95,10 +106,14 @@ def _attempt(item, enabled, seen):
 
 def _activations(data, criteria, artifacts):
     events, focus = data["activations"], data["focus"]
+    planned = data["schema"] == V2
     require(type(events) is list)
     seen, tests, selected = set(), {}, []
     for index, event in enumerate(events):
-        _fields(event, "id sequence build artifact_sha256 enabled obligations")
+        _fields(event, "id sequence build artifact_sha256 enabled obligations" +
+                (" selected_scenario_id" if planned else ""))
+        if planned:
+            _scenario(event["selected_scenario_id"])
         _unique(event["id"], seen)
         build, rows = event["build"], event["obligations"]
         require(count(event["sequence"]) == index and label(build) and build in artifacts
@@ -110,11 +125,14 @@ def _activations(data, criteria, artifacts):
                     "history_inventory_mismatch")
             key = (build, criterion.criterion)
             require(tests.setdefault(key, count(row["tests"])) == row["tests"], "changed_build_tests")
+            scenarios = set() if planned else None
             for item in row["attempts"]:
-                _attempt(item, event["enabled"], seen)
+                _attempt(item, event["enabled"], seen, scenarios)
             picks = [a for a in row["attempts"] if a["selected"]]
             require(len(picks) == int(criterion.criterion == focus["criterion"]), "ambiguous_focus")
             if picks:
+                if planned:
+                    require(picks[0]["scenario_id"] == event["selected_scenario_id"], "scenario_selection_mismatch")
                 require(picks[0]["conditions_sha256"] == focus["conditions_sha256"]
                         and (not selected or selected[0]["expected"] == picks[0]["expected"]),
                         "different_conditions")
@@ -128,7 +146,7 @@ def decode(raw, digest, repository, revision):
     data = _parse_json_bytes(raw.decode("utf-8"))
     _fields(data, "schema trust admission scope feature passport_id node criteria builds activations "
             "focus provenance")
-    require(data["schema"] == "speclink.outcome_history.v1" and data["trust"] == "provider_reported"
+    require(data["schema"] in ("speclink.outcome_history.v1", V2) and data["trust"] == "provider_reported"
             and data["scope"] == "local" and data["admission"] == "not_evaluated"
             and label(data["feature"]) and label(data["passport_id"]), "invalid_history")
     _provenance(data["provenance"], repository, revision)

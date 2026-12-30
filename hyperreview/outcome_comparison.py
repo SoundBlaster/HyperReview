@@ -58,8 +58,8 @@ def _controls(event):
         for index, case in enumerate(row["attempts"]):
             if not case["selected"]:
                 yield dict(sequence=event["sequence"], index=index, criterion=row["criterion"],
-                           **{k: case[k] for k in ("expected", "decision", "received", "effect",
-                                                   "decision_correct", "transferred", "outcome", "gap")})
+                           **{k: case[k] for k in ("scenario_id", "expected", "decision", "received", "effect",
+                                                   "decision_correct", "transferred", "outcome", "gap") if k in case})
 
 
 def compare(history: History, previous: History | None = None):
@@ -76,6 +76,8 @@ def compare(history: History, previous: History | None = None):
                        reactivated=event["enabled"] and build in seen, **{k: case[k] for k in (
                            "expected", "decision", "decision_correct", "received", "transferred",
                            "effect", "outcome", "last", "gap")})
+        if "scenario_id" in case:
+            current["scenario_id"] = case["scenario_id"]
         timeline.append(current)
         if not event["enabled"]:
             continue

@@ -32,6 +32,8 @@ def _comparison(result, sketches):
     else:
         lines.extend(["```text", sketches["after.hc"].rstrip(), "```", ""])
     lines.extend([f"| Наблюдение | `{left['build']}` | `{right['build']}` |", "|---|---:|---:|"])
+    if "scenario_id" in left:
+        lines.append(f"| Сценарий | `{left['scenario_id']}` | `{right['scenario_id']}` |")
     for field, name in (("expected", "Ожидалось"), ("decision", focus["decision_role"]),
                         ("received", focus["consumer_role"]), ("effect", focus["effect_role"])):
         lines.append(f"| {name} | {_reading(left[field], focus['unit'])} "
@@ -87,7 +89,8 @@ def _controls(result):
         values = " | ".join("—" if row[k] is None else str(row[k])
                             for k in ("expected", "decision", "received", "effect"))
         reason = row["gap"] or ("transfer_mismatch" if not row["transferred"] else "decision_mismatch")
-        lines.append(f"| {row['sequence'] + 1} / {row['index'] + 1} | {values} "
+        scenario = f" · `{row['scenario_id']}`" if "scenario_id" in row else ""
+        lines.append(f"| {row['sequence'] + 1} / {row['index'] + 1}{scenario} | {values} "
                      f"| `{row['outcome']}` | `{reason}` |")
     return lines
 
@@ -100,9 +103,10 @@ def _details(result):
              "|---:|---|---|---:|---:|---:|---|---|"]
     for case in result["timeline"]:
         returned = " ↩" if case["reactivated"] else ""
+        scenario = f" · `{case['scenario_id']}`" if "scenario_id" in case else ""
         state = "вкл" if case["enabled"] else "выкл"
         values = " | ".join("—" if case[k] is None else str(case[k]) for k in ("decision", "received", "effect"))
-        lines.append(f"| {case['sequence'] + 1} | `{case['build']}`{returned} | {state} | {values} "
+        lines.append(f"| {case['sequence'] + 1} | `{case['build']}`{returned}{scenario} | {state} | {values} "
                      f"| `{case['outcome']}` | `{case['gap'] or '—'}` |")
     lines.extend(["", "↩ Повторное включение ранее наблюдавшейся сборки. "
                   "В таблице по одной выбранной попытке на активацию.", *_controls(result), "",

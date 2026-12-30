@@ -18,7 +18,7 @@ REPO = "example/control"
 REV = "a" * 40
 
 
-def fixture():
+def fixture(schedule=None):
     ids = itertools.count(1)
 
     def key():
@@ -38,17 +38,21 @@ def fixture():
                 node_sha256=key(), plan_sha256=key(), replay_sha256=key(), sources_sha256=key(),
                 policy_sha256=key(), evidence_sha256=key())
     criteria = [dict(id="move.target", pointer="/acceptance/1"), dict(id="move.limit", pointer="/acceptance/3")]
+    default = schedule is None
+    if default:
+        schedule = ((0, "met"), (1, "unavailable"), (1, "violated"), (0, "met"))
     builds = [dict(id=b, artifact_sha256=key(), test_bundle_sha256=key(), configuration_sha256=key())
-              for b in ("Ref", "New")]
+              for b in ("Ref", "New", "Third")[:1 + max(i for i, _ in schedule)]]
     events = []
-    for build, status in ((0, "met"), (1, "unavailable"), (1, "violated"), (0, "met")):
+    for build, status in schedule:
         rows = [dict(criterion="move.target", tests=2, attempts=[attempt(status)]),
                 dict(criterion="move.limit", tests=0, attempts=[])]
         events.append(dict(id=key(), sequence=len(events), build=builds[build]["id"],
                            enabled=status != "unavailable", artifact_sha256=builds[build]["artifact_sha256"],
                            obligations=rows))
-    events[0]["obligations"][0]["attempts"].append(attempt("violated", False))
-    events[2]["obligations"][0]["attempts"].append(attempt("unknown", False))
+    if default:
+        events[0]["obligations"][0]["attempts"].append(attempt("violated", False))
+        events[2]["obligations"][0]["attempts"].append(attempt("unknown", False))
     focus = dict(criterion="move.target", conditions_sha256=conditions, feature_role="Motion",
                  decision_role="Target", consumer_role="Servo", effect_role="Position", unit="mm")
     return dict(schema="speclink.outcome_history.v1", scope="local", trust="provider_reported",
@@ -81,12 +85,79 @@ class OutcomeHistoryTests(unittest.TestCase):
         before, details = files["outcomes.md"].decode().split("<details>")
         self.assertIn("-  Position.Met\n+  Position.Violated", before)
         self.assertIn("После возврата", before)
+        self.assertIn("Последняя проверка с включённой функцией", before)
+        self.assertIn("1250 mm · `met`", before)
         self.assertIn("`move.limit` — нет наблюдений", before)
         self.assertIn("DEMO-14#/acceptance/3", details)
         self.assertIn("not_evaluated", details)
         self.assertIn("Другие попытки", details)
         self.assertIn("`unknown`", details)
         self.assertNotIn(result["timeline"][0]["activation"], before + details)
+
+    def test_late_regression_on_rollback_or_third_build_drives_both_sketches(self):
+        for build, name in ((0, "Ref"), (2, "Third")):
+            with self.subTest(build=name):
+                data = fixture([(0, "met"), (1, "unavailable"), (1, "met"), (build, "violated")])
+                target(data).update(received=17, transferred=False)
+                files = outcome_bundle(read(data))
+                result = json.loads(files["outcomes.json"])
+                summary = files["outcomes.md"].decode().split("<details>")[0]
+                self.assertEqual(result["highlighted_transition"], result["transitions"][1])
+                self.assertIn(f"Регрессия · `New` → `{name}`", summary)
+                self.assertNotIn("Статус сохранился", summary)
+                self.assertIn("| Servo | 17 mm | 1250 mm |", summary)
+                self.assertIn("0 mm · `violated`", summary)
+                self.assertEqual("Неудачный возврат" in summary, build == 0)
+                self.assertIn(b"Servo.Mismatch\n  Position.Met", files["before.hc"])
+                self.assertIn(b"Servo\n  Position.Violated", files["after.hc"])
+                self.assertIn("-  Servo.Mismatch\n-  Position.Met\n+  Servo\n+  Position.Violated", summary)
+
+    def test_every_regression_and_failed_return_survive_a_later_recovery(self):
+        data = fixture([(0, "met"), (1, "met"), (0, "violated"), (1, "met"),
+                        (2, "violated"), (0, "met"), (1, "unavailable")])
+        files = outcome_bundle(read(data))
+        summary, details = files["outcomes.md"].decode().split("<details>")
+        self.assertIn("Регрессия · `New` → `Third`", summary)
+        self.assertIn("Регрессии (2)", summary)
+        self.assertIn("`New` → `Ref` (№3)", summary)
+        self.assertIn("`New` → `Third` (№5)", summary)
+        self.assertIn("Неудачный возврат к `Ref` (№3)", summary)
+        self.assertIn("После возврата к `Ref` (№6)", summary)
+        self.assertIn("1250 mm · `met`", summary)
+        self.assertIn("| 7 | `New` | выкл", details)
+        self.assertFalse(json.loads(files["outcomes.json"])["timeline"][-1]["reactivated"])
+
+    def test_failed_return_can_keep_a_violation_without_a_second_regression(self):
+        data = fixture([(0, "met"), (1, "violated"), (0, "violated")])
+        summary = outcome_bundle(read(data))["outcomes.md"].decode().split("<details>")[0]
+        self.assertIn("Регрессия · `Ref` → `New`", summary)
+        self.assertIn("Неудачный возврат к `Ref` (№3)", summary)
+        self.assertIn("0 mm · `violated`", summary)
+        self.assertNotIn("Регрессии (2)", summary)
+
+    def test_last_enabled_observation_can_be_unknown_or_absent(self):
+        for sequence in ([(0, "met"), (1, "met"), (0, "unknown"), (0, "unavailable")],
+                         [(0, "met"), (1, "unknown"), (1, "unavailable")],
+                         [(0, "unavailable"), (1, "unavailable")]):
+            with self.subTest(sequence=sequence):
+                files = outcome_bundle(read(fixture(sequence)))
+                summary = files["outcomes.md"].decode().split("<details>")[0]
+                self.assertNotIn("Регрессия", summary)
+                self.assertNotIn("Неудачный возврат", summary)
+                if "before.hc" in files:
+                    self.assertIn("`unknown`", summary)
+                    self.assertIn(b"Position.Unknown", files["after.hc"])
+                else:
+                    self.assertIn("Нет проверок с включённой функцией", summary)
+
+    def test_later_repeat_is_visible_even_without_another_build_transition(self):
+        data = fixture([(0, "met"), (1, "violated"), (1, "unknown"), (0, "unavailable")])
+        files = outcome_bundle(read(data))
+        summary = files["outcomes.md"].decode().split("<details>")[0]
+        self.assertIn("Регрессия · `Ref` → `New`", summary)
+        self.assertIn("`unknown`", summary)
+        self.assertNotIn("После возврата", summary)
+        self.assertIn(b"Position.Violated", files["after.hc"])
 
     def test_oracle_is_independent_of_equal_readings_and_transfer(self):
         data = fixture()
@@ -96,11 +167,15 @@ class OutcomeHistoryTests(unittest.TestCase):
         target(data).update(effect=1250, gap="wrong_unit")
         self.assertEqual(compare(read(data))["transitions"][0]["change"], "regression")
         target(data).update(received=0, transferred=False, outcome="met", gap=None)
+        # With no regression the latest transition is New → Ref. The
+        # discrepancy belongs to New and must stay on its side of the diff.
         files = outcome_bundle(read(data))
-        self.assertIn(b"Servo.Mismatch", files["after.hc"])
-        self.assertIn(b"Position.Met", files["after.hc"])
+        self.assertIn(b"Servo.Mismatch\n  Position.Met", files["before.hc"])
+        self.assertIn(b"Servo\n  Position.Met", files["after.hc"])
         self.assertNotIn("Регрессия", files["outcomes.md"].decode())
         target(data).update(decision=0, transferred=True, decision_correct=False)
+        self.assertIn(b"Target.Incorrect", outcome_bundle(read(data))["before.hc"])
+        data["activations"].pop()
         self.assertIn(b"Target.Incorrect", outcome_bundle(read(data))["after.hc"])
 
     def test_unknown_disabled_and_no_pair_do_not_become_failure(self):

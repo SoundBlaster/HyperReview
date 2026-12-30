@@ -73,7 +73,7 @@ def compare(history: History, previous: History | None = None):
             totals.update(a["outcome"] for a in row["attempts"])
         current = dict(build=build, sequence=event["sequence"], enabled=event["enabled"],
                        activation=event["id"], attempt=case["id"], journal_sha256=case["journal_sha256"],
-                       reactivated=build in seen, **{k: case[k] for k in (
+                       reactivated=event["enabled"] and build in seen, **{k: case[k] for k in (
                            "expected", "decision", "decision_correct", "received", "transferred",
                            "effect", "outcome", "last", "gap")})
         timeline.append(current)
@@ -85,7 +85,12 @@ def compare(history: History, previous: History | None = None):
         seen.add(build)
         prior = current
 
+    # Select once for the Markdown and both sketches. A later recovery is a
+    # separate observation, not a reason to discard the regression.
+    highlight = next((p for p in reversed(changes) if p["change"] == "regression"),
+                     changes[-1] if changes else None)
     return dict(schema="hyperreview.outcome_comparison.v1", input_sha256=history.digest,
+                highlighted_transition=highlight, last_enabled=prior["sequence"] if prior else None,
                 inventory_delta=_inventory_delta(previous, history) if previous else None,
                 coverage=list(_coverage(history)), timeline=timeline, transitions=changes,
                 controls=[c for event in data["activations"] for c in _controls(event)],
@@ -105,8 +110,8 @@ def sketch(focus, case):
 
 
 def sketches(result):
-    if not result["transitions"]:
+    pair = result["highlighted_transition"]
+    if pair is None:
         return {}
-    pair = result["transitions"][0]
     return {side + ".hc": sketch(result["focus"], result["timeline"][pair[side]])
             for side in ("before", "after")}

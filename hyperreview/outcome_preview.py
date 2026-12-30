@@ -17,14 +17,14 @@ def _reading(value, unit):
     return f"{value} {unit}"
 
 
-def _summary(result, sketches):
+def _comparison(result, sketches):
     focus, timeline = result["focus"], result["timeline"]
     if not sketches:
         return ["**Нет двух активных сборок для сравнения.**"]
-    pair = result["transitions"][0]
+    pair = result["highlighted_transition"]
     left, right = (timeline[pair[side]] for side in ("before", "after"))
     lines = [f"**{CHANGE[pair['change']]} · `{left['build']}` → `{right['build']}`** "
-             f"· `{focus['criterion']}`", ""]
+             f"· `{focus['criterion']}` · №{left['sequence'] + 1} → №{right['sequence'] + 1}", ""]
     diff = list(unified_diff(sketches["before.hc"].splitlines(), sketches["after.hc"].splitlines(),
                              lineterm=""))
     if diff:
@@ -40,12 +40,36 @@ def _summary(result, sketches):
             for c in (left, right)) and left["received"] == right["received"]):
         lines.extend(["", "Обе сборки передали одинаковое корректное решение. "
                       f"Расхождение видно на этапе `{focus['effect_role']}`."])
-    for later in result["transitions"][1:]:
-        returned = timeline[later["after"]]
-        if (later["before"] == pair["after"] and later["change"] == "recovery"
-                and returned["build"] == left["build"] and left["outcome"] == "met"):
-            lines.extend(["", f"После возврата к `{left['build']}` — "
-                          f"{_reading(returned['effect'], focus['unit'])} · `met`."])
+    return lines
+
+
+def _summary(result, sketches):
+    lines = _comparison(result, sketches)
+    timeline = result["timeline"]
+    regressions, returns = [], []
+    for pair in result["transitions"]:
+        left, right = timeline[pair["before"]], timeline[pair["after"]]
+        if pair["change"] == "regression":
+            regressions.append(f"`{left['build']}` → `{right['build']}` (№{pair['after'] + 1})")
+        if right["reactivated"]:
+            returns.append(pair["after"])
+    if len(regressions) > 1:
+        lines.extend(["", f"Регрессии ({len(regressions)}) — " + ", ".join(regressions) + "."])
+
+    last = result["last_enabled"]
+    if last is None:
+        return lines + ["", "Нет проверок с включённой функцией."]
+    for index in returns:
+        if index != last and timeline[index]["outcome"] == "violated":
+            lines.extend(["", f"Неудачный возврат к `{timeline[index]['build']}` (№{index + 1})."])
+    case = timeline[last]
+    label = f"`{case['build']}` (№{last + 1})"
+    if last in returns:
+        prefix = "Неудачный возврат к" if case["outcome"] == "violated" else "После возврата к"
+        label = f"{prefix} {label}"
+    value = (_reading(case["effect"], result["focus"]["unit"]) if case["effect"] is not None
+             else "нет наблюдения")
+    lines.extend(["", f"Последняя проверка с включённой функцией · {label} — {value} · `{case['outcome']}`."])
     return lines
 
 

@@ -68,14 +68,26 @@ semantic equivalence. Never pool observations from different runs.
    the pair. Keep their outcomes in the private comparison.
 2. Compare consecutive enabled activations across different artifacts.
    Keep disabled attempts visible as `unavailable`. A missing effect is
-   `unknown` and makes a transition inconclusive. No enabled pair means
-   no comparison. Show the first pair in the compact diff and keep the
-   entire timeline in details. A later recovery preserves earlier failures.
+   `unknown` and makes a transition inconclusive. Disabled rows never
+   receive the reactivation mark (↩). Only an enabled build seen enabled
+   earlier can receive it. A return requires a switch back from another
+   enabled build. A consecutive repeat of the same build is no switch.
 3. Only `met` → `violated` is a regression. The producer evaluates the
    effect. Equal positions can refer to different media, and a consumer can
    recover a correct position despite a changed input. Preserve the
    decision, transfer and effect separately. Never infer causation.
-4. Keep `scope=local`, `trust=provider_reported` and
+4. Select the most recent regression across the entire history. If there
+   are none, select the last transition. Store this pair as
+   `highlighted_transition` and use it for the title, table, diff and both
+   sketches. With no eligible pair, store null and omit both sketches.
+   Keep every regression visible above the fold, even after recovery.
+5. Report the latest enabled activation separately, including repeated
+   builds and missing effects. `last_enabled` is its zero-based timeline
+   index or null. Display activation numbers starting at one. A return
+   with a violated effect is a failed return even when the preceding
+   build also violated the criterion. In that case there is no additional
+   regression. A return with an unknown effect remains inconclusive.
+6. Keep `scope=local`, `trust=provider_reported` and
    `admission=not_evaluated`. The profile has no worker grant. The pinned
    compiler validates the two synthetic sketches in CI. Offline replay
    does not execute the archived binaries or repeat a live launch check.

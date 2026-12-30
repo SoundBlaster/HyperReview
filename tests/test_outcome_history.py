@@ -60,6 +60,20 @@ def fixture(schedule=None):
                 criteria=criteria, focus=focus, builds=builds, activations=events, provenance=pins)
 
 
+def planned(schedule=None):
+    data = fixture(schedule)
+    data["schema"] = "speclink.outcome_history.v2"
+    examples = ("reference", "flag-off", "regression", "restored")
+    for event in data["activations"]:
+        scenario = "reference" if schedule else examples[event["sequence"]]
+        event["selected_scenario_id"] = scenario
+        cases = event["obligations"][0]["attempts"]
+        cases[0]["scenario_id"] = scenario
+        if len(cases) > 1:
+            cases[1].update(scenario_id="new-session", conditions_sha256=cases[0]["conditions_sha256"])
+    return data
+
+
 def read(data, revision=REV):
     raw = intake.encoded(data)
     return outcome_history.decode(raw, sha(raw), REPO, revision)
@@ -70,6 +84,68 @@ def target(data):
 
 
 class OutcomeHistoryTests(unittest.TestCase):
+    def test_scenarios_are_unique_per_activation_and_criterion(self):
+        data = planned()
+        first = data["activations"][0]["obligations"]
+        first[1]["attempts"].append(first[0]["attempts"].pop())
+        first[1]["attempts"][0]["scenario_id"] = "reference"
+        result = compare(read(data))
+        self.assertEqual(result["timeline"][0]["scenario_id"], "reference")
+        self.assertEqual([r["scenario_id"] for r in result["controls"]], ["reference", "new-session"])
+
+        boundary = "a" + "0_-" * 21
+        first[0]["attempts"][0]["scenario_id"] = data["activations"][0]["selected_scenario_id"] = boundary
+        self.assertEqual(compare(read(data))["timeline"][0]["scenario_id"], boundary)
+
+    def test_single_history_shows_the_scenario_and_preserves_controls(self):
+        files = outcome_bundle(read(planned()))
+        result = json.loads(files["outcomes.json"])
+        self.assertEqual([row["scenario_id"] for row in result["timeline"]],
+                         ["reference", "flag-off", "regression", "restored"])
+        self.assertEqual([row["scenario_id"] for row in result["controls"]], ["new-session", "new-session"])
+        text = files["outcomes.md"].decode()
+        self.assertIn("| Сценарий | `reference` | `regression` |", text)
+        self.assertIn("`new-session`", text)
+
+    def test_scenario_fields_are_strict_on_selected_and_control_attempts(self):
+        for invalid in ("", "A", "a" * 65, "foo.bar", "a\n", "ÿ", "1", "_a", None, True, 1, []):
+            for index in (0, 1):
+                data = planned()
+                event = data["activations"][0]
+                event["obligations"][0]["attempts"][index]["scenario_id"] = invalid
+                if index == 0:
+                    event["selected_scenario_id"] = invalid
+                with self.subTest(value=invalid, attempt=index), self.assertRaises(MeasurementError):
+                    read(data)
+
+    def test_incomplete_or_ambiguous_scenario_selection_is_rejected(self):
+        for mutate in (
+                lambda event, cases: event.pop("selected_scenario_id"),
+                lambda event, cases: event.update(selected_scenario_id=""),
+                lambda event, cases: cases[0].pop("scenario_id"),
+                lambda event, cases: cases[1].pop("scenario_id"),
+                lambda event, cases: cases[1].update(scenario_id="reference"),
+                lambda event, cases: event.update(selected_scenario_id="new-session"),
+                lambda event, cases: cases[1].update(selected=True),
+                lambda event, cases: cases[0].update(selected=False)):
+            data = planned()
+            event = data["activations"][0]
+            mutate(event, event["obligations"][0]["attempts"])
+            with self.subTest(mutate=mutate), self.assertRaises(MeasurementError):
+                read(data)
+        with self.assertRaises(MeasurementError):
+            read(dict(planned(), schema="speclink.outcome_history.v1"))
+        with self.assertRaises(MeasurementError):
+            read(dict(fixture(), schema="speclink.outcome_history.v2"))
+
+    def test_previous_inventory_accepts_legacy_and_planned_inputs_in_either_direction(self):
+        revision = "c" * 40
+        for old, new in ((fixture(), planned()), (planned(), fixture())):
+            old["provenance"]["commit"] = revision
+            result = compare(read(new), read(old, revision))
+            self.assertEqual(result["inventory_delta"]["revision"], revision)
+            self.assertEqual(result["transitions"], compare(read(new))["transitions"])
+
     def test_focus_compares_enabled_cases_and_keeps_rollback(self):
         files = outcome_bundle(read(fixture()))
         self.assertEqual(files["before.hc"], b"Motion\n  Target\n  Servo\n  Position.Met\n")

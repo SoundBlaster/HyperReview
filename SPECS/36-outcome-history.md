@@ -2,7 +2,7 @@
 
 ## HR-HISTORY-001 · Replay a recorded experiment
 
-A [SpecLink history](https://github.com/0al-spec/SpecLink/pull/81) describes
+A [SpecLink history](https://github.com/0al-spec/SpecLink/blob/c7a006b67b519296eeb7de1e33fafacd349b7fe6/Experiments/OutcomeHistory/README.md) describes
 one local run. It can contain two different binaries compiled from the same
 commit. The following example uses the [Player.resume() experiment](https://github.com/0al-spec/SpecLink/blob/c32199c982ab8b67305d4024d8d7205dab2099ea/.specgraph-workspace/docs/reviews/player-resume-outcome.md).
 The same target reached both builds. The first frame differed.
@@ -43,15 +43,32 @@ This command has no model, GitHub, worker, publication or admission step.
 
 ## HR-HISTORY-002 · Bind the input
 
-Accept UTF-8 `speclink.outcome_history.v1` up to 128 KiB. Require exact keys,
-unique identities, expected repository and Git commit, and the digest of
-the exact bytes. Reject duplicate keys, role collisions, unexpected prose
-fields, changed artifact identities and misordered or missing obligations.
+Accept UTF-8 `speclink.outcome_history.v1` and `speclink.outcome_history.v2`
+up to 128 KiB each, including for `--previous`. Require exact keys for the
+declared version, unique identities, expected repository and Git commit, and
+the digest of the exact bytes. Reject duplicate keys, role collisions,
+unexpected prose fields, changed artifact identities and misordered or
+missing obligations.
 Require the full declared criterion list at every activation, including
 entries with zero tests and attempts. Keep build test counts stable across
 reactivations. The exporter checks Git and archive contents. HyperReview
 checks consistency under the supplied pins and cannot independently establish
 the truth or completeness of a producer's inventory.
+
+Version 2 adds two required fields to version 1.
+
+| Field | Source and check |
+|---|---|
+| `attempt.scenario_id` | Copy `case.name` from the verified plan for every attempt, including controls. Require unique names within each activation and criterion. |
+| `activation.selected_scenario_id` | Use the experiment's prescribed case for this activation. The sole selected attempt for the focused criterion must carry that name. |
+
+Both names must match `[a-z][a-z0-9_-]{0,63}` in full. Reject missing,
+empty, malformed or duplicate attempt names and inconsistent selections.
+The name identifies an experiment case within a criterion. An attempt
+ID identifies one execution. A condition digest can cover several cases.
+SpecGraph addresses BDD scenarios separately. Only the producer checks
+the underlying plan. An operator needs a separately trusted export pin to
+detect coordinated changes to the names and selection.
 
 For an optional comparison of addresses, also pass `--previous`,
 `--previous-sha256` and `--previous-revision`. Within one repository,
@@ -67,7 +84,8 @@ separate [`outcome-diff` command](37-outcome-revisions.md).
 
 1. Each activation selects exactly one attempt for the focused criterion.
    Match the declared condition digest and target. Exclude controls from
-   the pair. Keep their outcomes in the private comparison.
+   the pair. Keep their outcomes in the private comparison. For v2, retain
+   `scenario_id` on both timeline rows and controls.
 2. Compare consecutive enabled activations across different artifacts.
    Keep disabled attempts visible as `unavailable`. A missing effect is
    `unknown` and makes a transition inconclusive. Disabled rows never

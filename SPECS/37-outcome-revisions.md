@@ -7,12 +7,12 @@ Read down each column for a [single run](36-outcome-history.md). Read
 across each row to compare revisions. Consider this illustrative
 `Player.resume()` history with a 42 s target.
 
-| Activation | Base | Head | Revision change |
-|---|---|---|---|
-| A | `met` at 42 s | `met` at 42 s | `both_met` |
-| B disabled | `unavailable` | `unavailable` | `unavailable` |
-| B enabled | `violated` at 0 s | `violated` at 0 s | `persistent_violation` |
-| A after rollback | `met` at 42 s | `met` at 42 s | `both_met` |
+| Activation | Selected case on both sides | Base | Head | Revision change |
+|---|---|---|---|---|
+| A | `reference` | `met` at 42 s | `met` at 42 s | `both_met` |
+| B disabled | `flag-off` | `unavailable` | `unavailable` | `unavailable` |
+| B enabled | `regression` | `violated` at 0 s | `violated` at 0 s | `persistent_violation` |
+| A after rollback | `restored` | `met` at 42 s | `met` at 42 s | `both_met` |
 
 Both runs regress on the switch to enabled B and recover on rollback.
 The PR introduces no new violation in this example. If B had met the
@@ -20,20 +20,14 @@ target on the base, the enabled B row would show `regression`.
 
 ## HR-HISTORY-005 · Pin two independent runs
 
-Use two owner-private [`speclink.outcome_history.v1` exports](https://github.com/0al-spec/SpecLink/blob/32ecf436fd45be657cbfd753320172f4826e73af/Experiments/OutcomeHistory/README.md)
+To compare effects, use two owner-private [`speclink.outcome_history.v2` exports](https://github.com/0al-spec/SpecLink/blob/c7a006b67b519296eeb7de1e33fafacd349b7fe6/Experiments/OutcomeHistory/README.md)
 from separate runs. The caller supplies the repository, full Git commit
 IDs and independent SHA-256 pins over the original bytes. The base is the supplied
 commit. The command never substitutes the merge base or current branch.
 The operator must check that laboratory and device conditions match.
-Version 1 cannot attest those conditions.
-
-Check the producer's case selection on each side. In PlayerResume,
-`reference` and the `new-session` control share a condition digest.
-The [exporter](https://github.com/0al-spec/SpecLink/blob/32ecf436fd45be657cbfd753320172f4826e73af/Experiments/OutcomeHistory/export.py#L18-L19)
-selects `reference` by name in the initial activation. Version 1 carries
-the `selected` flag and attempt ID but omits the case name. HyperReview
-can check the number of selected attempts and their conditions. It relies
-on the producer for the choice between those two cases.
+Neither version attests those conditions. If you have only a v1 export,
+recover the original format 2 archive and its independent pins to export v2.
+The condition digest cannot identify the selected case.
 
 ```sh
 python -m hyperreview.measurement_replay outcome-diff \
@@ -67,9 +61,19 @@ Write private `outcome-diff.md` and `outcome-diff.json` reports. The
 coverage and provenance for both `base` and `head`. If valid histories
 disagree on a comparison requirement, set
 `status=not_comparable`, list `reasons` and leave `pairs` empty.
-For `status=comparable`, pair selected rows by `sequence` and `build`.
-Keep rollback as its own position. Include controls in coverage counts
-and exclude them from the verdict. Classify each pair in order.
+
+Require the same selected `scenario_id` at each matching position. For
+example, PlayerResume's `reference` and `new-session` control share a
+condition digest. Moving `selected` from one to the other while keeping
+`selected_scenario_id` fixed invalidates the export. If valid histories select
+different cases at the same position, include `scenario_id` in `reasons`.
+If either or both histories use v1, include `scenario_id_missing`.
+Either reason sets `status=not_comparable` and `pairs=[]` for the entire run pair.
+
+For `status=comparable`, pair selected rows by `sequence` and `build` and
+record their common `scenario_id`. Keep rollback as its own position.
+Include controls in coverage counts and exclude them from the verdict.
+Classify each pair in order.
 
 | Base → head | `change` |
 |---|---|

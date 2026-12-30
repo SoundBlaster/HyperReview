@@ -59,8 +59,9 @@ These are operator-owned settings, never instructions loaded from a PR.
 - [Outcome history](SPECS/36-outcome-history.md) follows a selected case across
   builds and rollback within one experiment. [Outcome comparison across Git
   revisions](SPECS/37-outcome-revisions.md) pairs the same case on `base` and
-  `head`. It shows which violations appeared, persisted or cleared. Both
-  commands run offline and keep gaps in the evidence visible.
+  `head`. Both histories must identify each selected case in v2. A v1
+  history can still be read separately. Both commands run offline and keep
+  gaps in the evidence visible.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

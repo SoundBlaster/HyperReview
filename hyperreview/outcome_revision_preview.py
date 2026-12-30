@@ -34,18 +34,26 @@ def _summary(result):
              f"→ head `{head['provenance']['commit'][:12]}`", "",
              "Выбранная попытка каждой активации · `local` · `provider_reported` · приёмка `not_evaluated`.", ""]
     if result["status"] == "not_comparable":
-        lines.append("**Сравнение невозможно** · `not_comparable`. Различаются поля " +
+        lines.append("**Сравнение невозможно** · `not_comparable`. Причины — " +
                      ", ".join(f"`{key}`" for key in result["reasons"]) + ".")
+        if "scenario_id_missing" in result["reasons"]:
+            missing = [name for name in ("base", "head") if "scenario_id" not in result[name]["timeline"][0]]
+            lines.append(f"В истории v1 ({', '.join(missing)}) отсутствует `scenario_id`.")
+        if "scenario_id" in result["reasons"]:
+            for left, right in zip(base["timeline"], head["timeline"]):
+                if left["scenario_id"] != right["scenario_id"]:
+                    lines.append(f"- №{left['sequence'] + 1} · base `{left['scenario_id']}` "
+                                 f"→ head `{right['scenario_id']}`")
     else:
         unit = focus["unit"]
         expected = _reading(base["timeline"][0]["expected"], unit)
         lines.extend([f"`{focus['effect_role']}` · ожидается {expected}", "",
-                      "| № | Сборка | Base | Head | Изменение |", "|---:|---|---|---|---|"])
+                      "| № | Сборка | Base | Head | Изменение | Сценарий |", "|---:|---|---|---|---|---|"])
         for pair in result["pairs"]:
             i = pair["sequence"]
             left, right = base["timeline"][i], head["timeline"][i]
             lines.append(f"| {i + 1} | `{pair['build']}` | {_observation(left, unit)} | {_observation(right, unit)} "
-                         f"| {CHANGES[pair['change']]} |")
+                         f"| {CHANGES[pair['change']]} | `{pair['scenario_id']}` |")
     for name in ("base", "head"):
         empty = [r["criterion"] for r in result[name]["coverage"]
                  if not any(v["attempts"] for v in r["by_build"].values())]
@@ -60,13 +68,13 @@ def _details(name, side):
     yield f"#### {name} · `{focus['criterion']}` · ожидалось {expected}"
     yield ""
     yield f"| № | Сборка | Функция | {focus['decision_role']} | {focus['consumer_role']} | " \
-          f"{focus['effect_role']} | Результат | Пробел |"
-    yield "|---:|---|---|---:|---:|---:|---|---|"
+          f"{focus['effect_role']} | Результат | Пробел | Сценарий |"
+    yield "|---:|---|---|---:|---:|---:|---|---|---|"
     for case in side["timeline"]:
         state = "вкл" if case["enabled"] else "выкл"
         values = " | ".join(_reading(case[k], focus["unit"]) for k in ("decision", "received", "effect"))
         yield (f"| {case['sequence'] + 1} | `{case['build']}` | {state} | {values} "
-               f"| {_observation(case)} | `{case['gap'] or '—'}` |")
+               f"| {_observation(case)} | `{case['gap'] or '—'}` | `{case.get('scenario_id', '—')}` |")
     yield ""
     for row in side["coverage"]:
         address = render_address(pins["commit"], side["node"], row["pointer"])

@@ -44,6 +44,11 @@ def _differences(base, head):
     before, after = ([a["build"] for a in s["timeline"]] for s in (base, head))
     if before != after:
         yield "schedule"
+    if any("scenario_id" not in side["timeline"][0] for side in (base, head)):
+        yield "scenario_id_missing"
+    elif any(left["scenario_id"] != right["scenario_id"]
+             for left, right in zip(base["timeline"], head["timeline"])):
+        yield "scenario_id"
     old, new = ({b["id"]: b["configuration_sha256"] for b in s["builds"]} for s in (base, head))
     if any(old[k] != new[k] for k in old.keys() & new.keys()):
         yield "configuration_sha256"
@@ -76,7 +81,8 @@ def compare_revisions(base: History, head: History):
     pairs = []
     if not reasons:
         for left, right in zip(before["timeline"], after["timeline"], strict=True):
-            pairs.append(dict(sequence=left["sequence"], build=left["build"], change=_change(left, right)))
+            pairs.append(dict(sequence=left["sequence"], build=left["build"],
+                              scenario_id=left["scenario_id"], change=_change(left, right)))
     return dict(schema="hyperreview.outcome_diff.v1", status="not_comparable" if reasons else "comparable",
                 reasons=reasons, base=before, head=after, pairs=pairs,
                 **{k: old[k] for k in ("scope", "trust", "admission", "feature", "passport_id")})

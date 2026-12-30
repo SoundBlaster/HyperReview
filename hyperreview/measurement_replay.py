@@ -30,6 +30,13 @@ def main(argv=None):
     outcomes.add_argument("--previous", type=Path, help="Compare criterion addresses only")
     outcomes.add_argument("--previous-sha256")
     outcomes.add_argument("--previous-revision")
+    diff = commands.add_parser("outcome-diff", allow_abbrev=False)
+    diff.add_argument("--repository", required=True)
+    diff.add_argument("--output-root", type=Path, required=True)
+    for side in ("base", "head"):
+        diff.add_argument(f"--{side}-input", type=Path, required=True)
+        diff.add_argument(f"--{side}-sha256", required=True)
+        diff.add_argument(f"--{side}-sha", required=True)
     for command in (metrics, experiment, symbols, outcomes):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
@@ -43,6 +50,15 @@ def main(argv=None):
             record = specification_metrics.collect(projection, raw, args.sha256)
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
+        elif args.profile == "outcome-diff":
+            from . import outcome_revisions, outcome_revision_preview
+            base = measurement_sources.local_history(args.base_input, args.base_sha256,
+                                                     args.repository, args.base_sha)
+            head = measurement_sources.local_history(args.head_input, args.head_sha256,
+                                                     args.repository, args.head_sha)
+            result = outcome_revisions.compare_revisions(base, head)
+            files = {"outcome-diff.json": intake.encoded(result),
+                     "outcome-diff.md": outcome_revision_preview.render(result).encode()}
         elif args.profile == "outcomes":
             history = measurement_sources.local_history(args.input, args.sha256, args.repository, args.revision)
             previous = None

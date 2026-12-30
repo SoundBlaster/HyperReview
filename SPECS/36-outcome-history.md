@@ -60,6 +60,8 @@ feature and passport ID, follow exact criterion IDs. Preserve both
 moved and retained addresses. A changed node or passport digest stays
 visible even when addresses match. Matching an address establishes no
 semantic equivalence. Never pool observations from different runs.
+For a comparison of the observed effects at two Git revisions, use the
+separate [`outcome-diff` command](37-outcome-revisions.md).
 
 ## HR-HISTORY-003 · Compare selected effects
 

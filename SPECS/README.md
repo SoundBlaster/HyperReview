@@ -103,3 +103,6 @@ nodes. Future tooling integration must preserve their IDs and status.
 
 - [Symbol correspondence](35-symbol-correspondence.md) compares two pinned
   compiler graphs locally, with optional criterion-level address selections.
+
+- [Outcome history](36-outcome-history.md) compares builds in one local
+  experiment and follows criterion addresses across pinned revisions.

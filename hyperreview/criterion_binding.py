@@ -78,3 +78,21 @@ def checked_address(mapping, passport, plan, criterion):
 def render_address(revision, node_id, pointer):
     require(valid_address(revision, node_id, pointer))
     return f"`{node_id}#{pointer}` · rev `{revision[:12]}`"
+
+
+def correspondence(before: tuple[Criterion, ...], after: tuple[Criterion, ...]):
+    """Within one feature/passport identity, follow IDs and retain both addresses."""
+    old, new = ({c.criterion: c for c in items} for items in (before, after))
+    require(len(old) == len(before) and len(new) == len(after), "ambiguous_mapping")
+    rows = []
+    for key in sorted(old.keys() | new.keys()):
+        left, right = old.get(key), new.get(key)
+        if left is None:
+            status = "added"
+        elif right is None:
+            status = "removed"
+        else:
+            status = "same_address" if left.address[1:] == right.address[1:] else "moved"
+        rows.append(dict(criterion=key, status=status, before=left.address if left else None,
+                         after=right.address if right else None))
+    return rows

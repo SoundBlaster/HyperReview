@@ -6,9 +6,15 @@ import selectors
 import subprocess
 import time
 
-from . import intake, paired_counts, speclink, specification_metrics, worker
+from . import intake, outcome_history, paired_counts, speclink, specification_metrics, worker
 from .criterion_binding import Mapping
 from .measurements import EXPERIMENT, OUTCOMES, STATIC, Review, count, hex_id, private_input, require
+
+
+def local_history(path, digest, repository, revision):
+    """Offline input only. This profile has no worker grant or publication authority."""
+    raw = private_input(path, outcome_history.LIMIT)
+    return outcome_history.decode(raw, digest, repository, revision)
 
 
 def check_profile(grant):

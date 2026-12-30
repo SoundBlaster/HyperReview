@@ -180,3 +180,13 @@ def source_link(review, path, line, title):
     require(source_path(path) and (label(title) or address_label(title)))
     count(line, 1)
     return f"[`{title}`](https://github.com/{review.repository}/blob/{review.head_sha}/{path}#L{line})"
+
+
+def outcome_bundle(history, previous=None):
+    """Return a private replay bundle, separate from all review suffix renderers."""
+    from . import outcome_comparison, outcome_preview
+    result = outcome_comparison.compare(history, previous)
+    sketches = outcome_comparison.sketches(result)
+    return {"outcomes.json": intake.encoded(result),
+            "outcomes.md": outcome_preview.render(result, sketches).encode(),
+            **{name: value.encode() for name, value in sketches.items()}}

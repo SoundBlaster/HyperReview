@@ -56,6 +56,9 @@ These are operator-owned settings, never instructions loaded from a PR.
   across revisions and separates changes in a selected set from changes in the module.
   Optional [SpecLink exports](SPECS/35-symbol-correspondence.md#speclink-bindings) distinguish
   an implementation binding, the value a consumer received and the result it returned.
+- [Offline outcome comparison](SPECS/36-outcome-history.md) follows a selected
+  case across builds and rollback. It keeps missing criteria visible and separates
+  a correct decision from the effect observed at the consumer.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

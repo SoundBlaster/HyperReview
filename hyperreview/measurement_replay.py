@@ -37,6 +37,9 @@ def main(argv=None):
         diff.add_argument(f"--{side}-input", type=Path, required=True)
         diff.add_argument(f"--{side}-sha256", required=True)
         diff.add_argument(f"--{side}-sha", required=True)
+        diff.add_argument(f"--{side}-scenarios", type=Path)
+        diff.add_argument(f"--{side}-scenarios-sha256")
+        diff.add_argument(f"--{side}-catalog", type=Path)
     for command in (metrics, experiment, symbols, outcomes):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
@@ -51,12 +54,19 @@ def main(argv=None):
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
         elif args.profile == "outcome-diff":
-            from . import outcome_revisions, outcome_revision_preview
+            from . import outcome_revisions, outcome_revision_preview, outcome_scenarios
             base = measurement_sources.local_history(args.base_input, args.base_sha256,
                                                      args.repository, args.base_sha)
             head = measurement_sources.local_history(args.head_input, args.head_sha256,
                                                      args.repository, args.head_sha)
-            result = outcome_revisions.compare_revisions(base, head)
+            inputs = [(args.base_scenarios, args.base_scenarios_sha256, args.base_catalog),
+                      (args.head_scenarios, args.head_scenarios_sha256, args.head_catalog)]
+            bdd = None
+            if any(value is not None for side in inputs for value in side):
+                if not all(all(side) for side in inputs):
+                    parser.error("BDD comparison requires scenarios, SHA-256 and catalog on both sides")
+                bdd = (outcome_scenarios.load(base, *inputs[0]), outcome_scenarios.load(head, *inputs[1]))
+            result = outcome_revisions.compare_revisions(base, head, bdd=bdd)
             files = {"outcome-diff.json": intake.encoded(result),
                      "outcome-diff.md": outcome_revision_preview.render(result).encode()}
         elif args.profile == "outcomes":

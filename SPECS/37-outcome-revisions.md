@@ -90,3 +90,61 @@ still show 42 s first. A transfer mismatch remains visible even when the
 effect is `met`. Keep `scope=local`, `trust=provider_reported` and
 `admission=not_evaluated`. Replay establishes no cause, runs no archived
 code and has no worker or publication step.
+
+## HR-HISTORY-007 · Compare canonical BDD references
+
+One selected attempt can inform several canonical scenarios. For example,
+PlayerResume measures `player.resume.preserves-position` at `/acceptance/0`.
+The local case `regression` contributes to both
+`SPECLINK-RESUME-0052-REGRESSION` at `/acceptance/1` and
+`SPECLINK-RESUME-0052-ROLLBACK` at `/acceptance/4`. Count the attempt once.
+
+For each v2 history, obtain a private `speclink.outcome_scenarios.v1`
+sidecar from [SpecLink](https://github.com/0al-spec/SpecLink/pull/85).
+Retain its SHA-256 independently. Save the exact catalog bytes from stdout
+using the same tool and inputs as the sidecar producer. Both paths emit
+the v1 catalog format.
+
+- For the public CLI, run
+  `spec-scenarios --outcome-catalog Examples/PlayerResume/SpecScenarios.json`
+  from the SpecLink root. `spec-scenarios --explain` emits a separate
+  diagnostic format.
+- For the original PlayerResume generator, use `ScenarioGenerator --explain`.
+
+Add all six options to the `outcome-diff` command above.
+
+```sh
+  --base-scenarios "$PRIVATE/base-scenarios.json" \
+  --base-scenarios-sha256 "$BASE_SCENARIOS_SHA256" \
+  --base-catalog "$PRIVATE/base-catalog.json" \
+  --head-scenarios "$PRIVATE/head-scenarios.json" \
+  --head-scenarios-sha256 "$HEAD_SCENARIOS_SHA256" \
+  --head-catalog "$PRIVATE/head-catalog.json"
+```
+
+Omitting the entire group preserves the v1 output. With the group, check
+each sidecar against its external pin, `history_sha256` against its v2
+history and `catalog_sha256` against its catalog. Verify the scenario
+declarations and referenced observations on each side. Reject partial
+groups, v1 histories, invalid data or foreign inputs before writing a report.
+For the same node ID and digest, reject a changed `title` or ordered
+`steps` for the same canonical ID before writing. Renaming a Swift key
+or reordering catalog rows between revisions preserves correspondence.
+
+In `hyperreview.outcome_diff.v2`, `base.bdd` and `head.bdd` retain the sidecar
+and catalog hashes, scenario links, distinct attempt count, unmapped attempts
+and unobserved criteria. Each timeline row and each reported pair keeps
+`scenario_id` and adds `bdd`, a sorted list of `{id, acceptance}` references.
+
+Apply all ordinary checks. At each aligned position, compare the complete
+sets of references for the selected attempts, ignoring order. Record
+`bdd_missing` if either set is empty and `bdd_mismatch` if two nonempty sets
+differ. Either reason yields `status=not_comparable` and `pairs=[]` across
+both histories. Unmapped controls remain visible outside the comparison.
+Scenarios without direct attempt links can require separate checks across
+the experiment, such as inventory or replay checks.
+
+HyperReview reads local files without network access or Swift execution.
+The links trace observations to declared scenarios. Findings remain
+`provider_reported` with `bdd_verdict=not_evaluated` and
+`admission=not_evaluated`.

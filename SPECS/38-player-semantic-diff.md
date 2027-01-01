@@ -44,6 +44,15 @@ producer and mapping sources. It checks scenario addresses, case sets,
 criteria, titles and ordered steps independently of Swift names and row
 order. A stale or ambiguous binding aborts the report.
 
+HyperReview accepts two reviewed sets of source digests for scenarios v1.
+Both use the same PlayerResume scenario map. The original explicit
+bindings pair with the original contracts. The compact profile and
+passport digest selections pair with the `forwarded` command contracts from
+[SpecLink #82](https://github.com/0al-spec/SpecLink/pull/82).
+Mixed pairs, renamed paths and unknown digests abort the report even if
+the catalog and sidecar agree. The report records the accepted set in
+`declaration.catalog_inputs`.
+
 While retained, use the same trusted format 2 archive as the producer.
 The reader opens `plan.json`, `outcomes.json` and attempt JSON under the four
 activation directories. The evidence SHA-256 binds the ordered comparisons

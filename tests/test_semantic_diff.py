@@ -37,8 +37,6 @@ def sample():
                    passportID=data["passport_id"], passportPath=passport, passportDigest="sha256:" + pins["passport_sha256"],
                    planPath=plan, planDigest="sha256:" + semantic_diff.SOURCES[plan],
                    criterion=position, criterionPointer="/acceptance/0", scenarios=[])
-    for field, value in zip(("mapDigest", "bindingsDigest", "contractsDigest"), semantic_diff.CATALOG_INPUTS.values()):
-        catalog[field] = value
     ids = itertools.count(101)
 
     def key():
@@ -144,11 +142,33 @@ class SemanticDiffTests(unittest.TestCase):
         path.chmod(0o600)
         return path
 
-    def load(self):
-        projection = outcome_scenarios._projection(self.history, self.catalog, intake.digest(self.catalog),
-                                                    semantic_diff.CATALOG_INPUTS)
+    def load(self, inputs=None):
+        if inputs is None:
+            inputs = semantic_diff.CATALOG_INPUTS[0]
+        fields = {"scenarios.json": "mapDigest", "bindings.json": "bindingsDigest", "contracts.json": "contractsDigest"}
+        for path, digest in inputs.items():
+            self.catalog[fields[Path(path).name]] = digest
+        projection = outcome_scenarios._projection(self.history, self.catalog, intake.digest(self.catalog), inputs)
         return outcome_scenarios.load(self.history, self.write("side", projection), intake.digest(projection),
                                       self.write("catalog", self.catalog), validate_catalog=semantic_diff.validate_catalog)
+
+    def test_report_preserves_the_reviewed_catalog_inputs(self):
+        with patch.object(semantic_diff, "DECLARATIONS", self.declarations):
+            for inputs in semantic_diff.CATALOG_INPUTS:
+                with self.subTest(inputs=inputs):
+                    report = semantic_diff.review(self.history, self.load(inputs))
+                    self.assertEqual(report["declaration"]["catalog_inputs"], inputs)
+                    self.assertEqual(report["catalog_sha256"], intake.digest(self.catalog))
+
+    def test_rejects_mixed_or_foreign_sources_even_with_recomputed_sidecar(self):
+        original, forwarded = semantic_diff.CATALOG_INPUTS
+        bindings = "Experiments/OutcomeGeneration/bindings.json"
+        contracts = "Experiments/OutcomeGeneration/contracts.json"
+        for inputs in (original | {bindings: forwarded[bindings]}, original | {contracts: forwarded[contracts]},
+                       *[forwarded | {path: "sha256:" + "a" * 64} for path in forwarded],
+                       {"Other/" + Path(path).name: value for path, value in forwarded.items()}):
+            with self.subTest(inputs=inputs), self.assertRaisesRegex(MeasurementError, "foreign_resume_binding"):
+                self.load(inputs)
 
     def test_complete_synthetic_windows_and_open_coverage(self):
         frames = list(itertools.product((True, False), (0, 41499, 41500, 42000, 42500, 42501)))

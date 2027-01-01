@@ -22,11 +22,20 @@ SOURCES = {
     "Experiments/PlayerResume/passport.json": "429a0c4c6541c45b2068104976ea39acd244035bedd4d909660bf7e0573ea289",
     "Experiments/PlayerResume/pilot.py": "57ba174a81da89b0ea9c0c48314c3cb9963fe313b0a87e69ef2bd671435308f4",
 }
-CATALOG_INPUTS = {
-    "Examples/PlayerResume/scenarios.json": "sha256:72ff3beb5ab88a0ccf4bdad12df429aef81cb5822987c7b2c68afbf1f5cd9d86",
-    "Experiments/OutcomeGeneration/bindings.json": "sha256:7d26fd63e793750606157ce0f42813bc558d3d9ef0c796461d91e85eeac99375",
-    "Experiments/OutcomeGeneration/contracts.json": "sha256:1b09cb0955f3e6cc65cb89a30d9923ef607b63d7a934e22a9122e11b02688f93",
-}
+SCENARIO_MAP = "sha256:72ff3beb5ab88a0ccf4bdad12df429aef81cb5822987c7b2c68afbf1f5cd9d86"
+# Each reviewed generator revision pins a complete set of inputs.
+CATALOG_INPUTS = (
+    {
+        "Examples/PlayerResume/scenarios.json": SCENARIO_MAP,
+        "Experiments/OutcomeGeneration/bindings.json": "sha256:7d26fd63e793750606157ce0f42813bc558d3d9ef0c796461d91e85eeac99375",
+        "Experiments/OutcomeGeneration/contracts.json": "sha256:1b09cb0955f3e6cc65cb89a30d9923ef607b63d7a934e22a9122e11b02688f93",
+    },
+    {
+        "Examples/PlayerResume/scenarios.json": SCENARIO_MAP,
+        "Experiments/OutcomeGeneration/bindings.json": "sha256:78fd804c581c7283b3196dd7f2ba1c87216de8c0a719358ec4bc44695cabb905",
+        "Experiments/OutcomeGeneration/contracts.json": "sha256:d2a6e8420b9a0be0f766062d3d36048a7cd1084b868487f626d66f6778c8df98",
+    },
+)
 # Compact sorted JSON over id -> [address, criteria, sorted cases, digest([title, steps])].
 DECLARATIONS = "9f11c17fda4407fb25403ac6fa92e658874d022eb238eed18d022f06f2de2541"
 
@@ -35,7 +44,7 @@ def validate_catalog(catalog, inputs):
     profile = dict(nodeID=NODE, passportID="fp.speclink.player.resume", criterion=POSITION,
                    criterionPointer=POINTER, namespace="ResumePosition", host="Player", member="resume",
                    probe="present", binding="resume-position", profile="resume", status="outlined", gate="none")
-    require(all(catalog[k] == v for k, v in profile.items()) and inputs == CATALOG_INPUTS
+    require(all(catalog[k] == v for k, v in profile.items()) and inputs in CATALOG_INPUTS
             and {catalog[k + "Path"]: catalog[k + "Digest"] for k in ("node", "passport", "plan")}
             == {key: "sha256:" + value for key, value in SOURCES.items()}, "foreign_resume_binding")
 
@@ -138,7 +147,7 @@ def review(history, projection, root=None):
                 provenance={key: value for key, value in data["provenance"].items() if key != "run"},
                 builds=data["builds"],
                 declaration=dict(revision=SPEC_REVISION, node=NODE, criterion=POSITION,
-                                 passport_id=data["passport_id"], pointer=POINTER, catalog_inputs=CATALOG_INPUTS),
+                                 passport_id=data["passport_id"], pointer=POINTER, catalog_inputs=projection.catalog_inputs),
                 hypothetical=dict(revision=PROPOSAL_REVISION, proposal="0016", selector="Any"),
                 current_selector="First", inclusive_ms=TOLERANCE_MS, window="resume_entry_through_return",
                 target="known_same_session_same_video_including_zero_else_api",

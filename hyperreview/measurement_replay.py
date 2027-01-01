@@ -40,19 +40,44 @@ def main(argv=None):
         diff.add_argument(f"--{side}-scenarios", type=Path)
         diff.add_argument(f"--{side}-scenarios-sha256")
         diff.add_argument(f"--{side}-catalog", type=Path)
-    for command in (metrics, experiment, symbols, outcomes):
+    summary = "Compare First with hypothetical Any on one Player.resume() recording, separate from IR and outcome-diff"
+    semantic = commands.add_parser("semantic-diff", allow_abbrev=False, help=summary, description=summary)
+    semantic.add_argument("--repository", required=True)
+    semantic.add_argument("--revision", required=True)
+    semantic.add_argument("--scenarios", type=Path, required=True)
+    semantic.add_argument("--scenarios-sha256", required=True)
+    semantic.add_argument("--catalog", type=Path, required=True)
+    semantic.add_argument("--journal-root", type=Path, help="Private PlayerResume format 2 archive")
+    for command in (metrics, experiment, symbols, outcomes, semantic):
         command.add_argument("--input", type=Path, required=True)
         command.add_argument("--sha256", required=True)
         command.add_argument("--output-root", type=Path, required=True)
     args = parser.parse_args(argv)
+    failure = "Unavailable or mismatched measurement input"
     try:
-        root = publication._safe_output_root(args.output_root, getattr(args, "bundle", None))
+        bundle = args.journal_root if args.profile == "semantic-diff" else getattr(args, "bundle", None)
+        root = publication._safe_output_root(args.output_root, bundle)
         if args.profile == "metrics":
             projection = read_projection(args.bundle, args.preview_sha256)
             raw = private_input(args.input, specification_metrics.ARCHIVE_LIMIT)
             record = specification_metrics.collect(projection, raw, args.sha256)
             suffix = render_suffix(projection.review, [record])
             files = {"measurement.json": intake.encoded(record), "suffix.md": suffix.encode()}
+        elif args.profile == "semantic-diff":
+            from . import outcome_scenarios, semantic_diff
+            failure = "Check the private history v2, its SHA-256, repository and execution commit"
+            history = measurement_sources.local_history(args.input, args.sha256, args.repository, args.revision)
+            failure = "Check the pinned scenarios, catalog and PlayerResume criterion binding"
+            bdd = outcome_scenarios.load(history, args.scenarios, args.scenarios_sha256, args.catalog,
+                                         validate_catalog=semantic_diff.validate_catalog)
+            failure = "Check the PlayerResume policy, declaration mapping and recorded First verdicts"
+            if args.journal_root is not None:
+                failure = ("Check the format 2 plan, outcomes and attempt journals against the history. "
+                           "Omit --journal-root for a history-only review")
+            result = semantic_diff.review(history, bdd, args.journal_root)
+            failure = "Check the private semantic diff output destination"
+            files = {"semantic-diff.json": intake.encoded(result),
+                     "semantic-diff.md": semantic_diff.render(result).encode()}
         elif args.profile == "outcome-diff":
             from . import outcome_revisions, outcome_revision_preview, outcome_scenarios
             base = measurement_sources.local_history(args.base_input, args.base_sha256,
@@ -93,7 +118,7 @@ def main(argv=None):
         print(write_bundle(files, root))
     except (worker.WorkerError, StorageError, publication.PublicationError, FeedbackError,
             OSError, KeyError, ValueError, TypeError, RecursionError, OverflowError, AttributeError):
-        parser.error("Unavailable or mismatched measurement input")
+        parser.error(failure)
 
 
 if __name__ == "__main__":

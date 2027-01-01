@@ -110,3 +110,6 @@ nodes. Future tooling integration must preserve their IDs and status.
 - [Outcomes across revisions](37-outcome-revisions.md) compares two local
   experiments at matching activations and reports when the inputs differ
   too much to compare.
+
+- [Player.resume() semantic diff](38-player-semantic-diff.md) compares two
+  readings of one criterion across all attempts in a single recording.

@@ -41,10 +41,12 @@ manual pilot; an unattended worker must select the outer process isolation below
 verify its installed CLI and configuration. Event auditing is an additional check,
 not a rollback mechanism for already performed actions.
 
-The installed CLI reports its disabled Code Mode host as an error-shaped startup
-notice. Exactly that fixed notice is accepted once immediately after thread start
-and before turn start. Changed wording, shape, order or repetition is rejected;
-the receipt records only a boolean per attempt. The host remains disabled.
+The CLI reports its disabled Code Mode host as an error-shaped startup notice.
+Accept the exact notice once, immediately after thread start and before turn
+start. Its item contains `id`, `type` and `message`. Codex CLI 0.180.0 also
+sets `severity` to `warning`. Reject other severities, extra fields, changed
+wording, reordering and repetition. The receipt records only a boolean per
+attempt. The host remains disabled.
 
 ## Bounds and validation
 

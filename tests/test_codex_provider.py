@@ -195,6 +195,15 @@ class CodexProviderTests(unittest.TestCase):
         def decode(values):
             return _decode_events("\n".join(json.dumps(value) for value in values).encode())
         self.assertEqual(decode(events), ("{}", (1, 2), True))
+        warning = deepcopy(notice)
+        warning["item"]["severity"] = "warning"
+        self.assertEqual(decode([events[0], warning, *events[2:]]), ("{}", (1, 2), True))
+        for changes in ({"severity": "error"}, {"severity": None}, {"severity": "info"},
+                        {"tool": "unexpected"}, {"message": "other warning"}, {"type": "command_execution"}):
+            rejected = deepcopy(warning)
+            rejected["item"].update(changes)
+            with self.subTest(changes=changes), self.assertRaises(CodexError):
+                decode([events[0], rejected, *events[2:]])
         altered = deepcopy(notice)
         altered["item"]["message"] += " changed"
         extra = deepcopy(notice)
@@ -202,6 +211,8 @@ class CodexProviderTests(unittest.TestCase):
         invalid = [
             [notice, *events[2:]],
             [events[0], notice, notice, *events[2:]],
+            [events[0], warning, notice, *events[2:]],
+            [events[0], events[2], warning, *events[3:]],
             [events[0], events[2], notice, *events[3:]],
             [events[0], altered, *events[2:]],
             [events[0], extra, *events[2:]],

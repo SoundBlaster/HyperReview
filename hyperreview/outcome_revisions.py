@@ -69,7 +69,7 @@ def _change(left, right):
     return "both_met"
 
 
-def compare_revisions(base: History, head: History):
+def compare_revisions(base: History, head: History, *, bdd=None):
     old, new = base.data, head.data
     require(old["provenance"]["repository"] == new["provenance"]["repository"]
             and old["provenance"]["commit"] != new["provenance"]["commit"]
@@ -78,11 +78,20 @@ def compare_revisions(base: History, head: History):
     require(set(_identities(base)).isdisjoint(_identities(head)), "reused_history_evidence")
     before, after = _side(base), _side(head)
     reasons = list(_differences(before, after))
+    metadata = dict(schema="hyperreview.outcome_diff.v1")
+    if bdd is not None:
+        from . import outcome_scenarios
+        outcome_scenarios.attach(before, bdd[0].report)
+        outcome_scenarios.attach(after, bdd[1].report)
+        reasons.extend(outcome_scenarios.differences(before, after, bdd))
+        metadata.update(schema="hyperreview.outcome_diff.v2", bdd_verdict="not_evaluated")
     pairs = []
     if not reasons:
         for left, right in zip(before["timeline"], after["timeline"], strict=True):
             pairs.append(dict(sequence=left["sequence"], build=left["build"],
                               scenario_id=left["scenario_id"], change=_change(left, right)))
-    return dict(schema="hyperreview.outcome_diff.v1", status="not_comparable" if reasons else "comparable",
+            if bdd is not None:
+                pairs[-1]["bdd"] = left["bdd"]
+    return dict(**metadata, status="not_comparable" if reasons else "comparable",
                 reasons=reasons, base=before, head=after, pairs=pairs,
                 **{k: old[k] for k in ("scope", "trust", "admission", "feature", "passport_id")})

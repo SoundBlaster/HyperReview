@@ -106,7 +106,7 @@ class Projection:
     declaration_hashes: dict[str, str]
 
 
-def load(history: History, scenarios, pin, catalog):
+def load(history: History, scenarios, pin, catalog, *, validate_catalog=None):
     require(history.data["schema"] == V2 and hex_id(pin), "bdd_requires_pinned_v2")
     raw = private_input(scenarios, LIMIT)
     require(sha(raw) == pin, "scenarios_digest_mismatch")
@@ -119,6 +119,8 @@ def load(history: History, scenarios, pin, catalog):
     expected = _projection(history, catalog, digest, sidecar["catalog_inputs"])
     # Exact keys, order and JSON types, including false vs 0 and true vs 1.
     require(encoded(sidecar) == encoded(expected), "inconsistent_bdd_projection")
+    if validate_catalog is not None:
+        validate_catalog(catalog, sidecar["catalog_inputs"])
     scenarios = [dict(id=row["id"], acceptance=row["acceptance"], criteria=row["criteria"], cases=row["cases"],
                       attempts=[a["attempt"] for a in row["observations"]]) for row in expected["scenarios"]]
     report = dict(scenarios_sha256=pin, catalog_sha256=digest, scenarios=scenarios,

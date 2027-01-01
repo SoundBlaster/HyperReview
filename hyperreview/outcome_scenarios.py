@@ -104,6 +104,7 @@ def _projection(history, catalog, digest, inputs):
 class Projection:
     report: dict
     declaration_hashes: dict[str, str]
+    catalog_inputs: dict[str, str]
 
 
 def load(history: History, scenarios, pin, catalog, *, validate_catalog=None):
@@ -128,7 +129,7 @@ def load(history: History, scenarios, pin, catalog, *, validate_catalog=None):
                   attempt_count=expected["attempt_count"], unmapped=[a["attempt"] for a in expected["unmapped"]],
                   unobserved_criteria=expected["unobserved_criteria"])
     declarations = {r["id"]: sha(encoded([r["title"], r["steps"]])) for r in catalog["scenarios"]}
-    return Projection(report, declarations)
+    return Projection(report, declarations, expected["catalog_inputs"])
 
 
 def attach(side, projection):

@@ -1,11 +1,9 @@
-"""One Player.resume recording, two manually aligned presentation selectors."""
+"""Offline review of the adopted Player.resume criterion and bounded hypotheses."""
 
 from collections import Counter
-from dataclasses import dataclass
 
-from specification_core import PredicateSpec
-
-from . import outcome_scenarios, player_journal
+from . import outcome_scenarios, player_journal, resume_readings
+from .resume_readings import TOLERANCE_MS, compare
 from .intake import digest
 from .measurements import require
 
@@ -13,7 +11,6 @@ from .measurements import require
 NODE = "SPECLINK-SPEC-0052"
 POSITION = "player.resume.preserves-position"
 POINTER = "/acceptance/0"
-TOLERANCE_MS = 500
 SPEC_REVISION = "3279a9a0637d50f0dbb1f3e3d24fe4b4ce3cfba8"
 PROPOSAL_REVISION = "6c2383fdba7277ef3c7869a21d39a7b104a2d6a8"
 POLICY = "882871db9c2174f01f85290fc718e5a1ceaf1b306fc1b5f9f628a11852e481e7"
@@ -66,32 +63,6 @@ def _align(data, projection):
             "unresolved_player_scenarios")
 
 
-@dataclass(frozen=True, slots=True)
-class Reading:
-    target: int
-    position: int
-    same_media: bool
-
-
-MATCH = PredicateSpec[Reading](
-    lambda frame: frame.same_media and abs(frame.position - frame.target) <= TOLERANCE_MS,
-    name="measurement_resume_frame_matches",
-)
-
-
-def compare(target, frames, *, complete=False):
-    """The pilot supplies positive observations but no completeness assertion."""
-    first, witness = "unknown", None
-    for frame in frames:
-        matched = MATCH.is_satisfied_by(Reading(target, frame["ms"], frame["same_media"]))
-        if frame["slot"] == "first":
-            first = "met" if matched else "violated"
-        if matched and witness is None:
-            witness = frame["slot"]
-    any_frame = "met" if witness else ("violated" if complete else "unknown")
-    return first, any_frame, witness
-
-
 def _interpret(attempt, evidence):
     first = attempt["outcome"]
     if first == "unavailable":
@@ -115,7 +86,7 @@ def _interpret(attempt, evidence):
     return dict(first=first, any_frame=any_frame, witness=witness, reason=reason)
 
 
-def review(history, projection, root=None):
+def review(history, projection, root=None, *, witness=None, intent=None, position_attempts=None):
     data = history.data
     _align(data, projection)
     evidence = iter(player_journal.read(root, history, SOURCES)) if root is not None else None
@@ -127,6 +98,7 @@ def review(history, projection, root=None):
             facts = next(evidence, None) if evidence is not None else None
             require(facts is not None or evidence is None, "missing_resume_evidence")
             row = dict(sequence=event["sequence"], build=event["build"], scenario_id=attempt["scenario_id"],
+                       activation=event["id"], operation=attempt["operation"], artifact_sha256=event["artifact_sha256"],
                        attempt=attempt["id"], journal_sha256=attempt["journal_sha256"],
                        recorded=attempt["outcome"], target_ms=attempt["expected"], received_ms=attempt["received"],
                        decision_ms=attempt["decision"], first_ms=attempt["effect"],
@@ -139,7 +111,7 @@ def review(history, projection, root=None):
     outcome_scenarios.attach(dict(timeline=rows), projection.report)
     counterexamples = [r["scenario_id"] for r in rows if r["first"] == "violated" and r["any_frame"] == "met"]
     counts = Counter((r["first"], r["any_frame"]) for r in rows)
-    return dict(schema="hyperreview.semantic_diff.v1", scope="local", trust="provider_reported",
+    report = dict(schema="hyperreview.semantic_diff.v1", scope="local", trust="provider_reported",
                 admission="not_evaluated", bdd_verdict="not_evaluated", intent="unconfirmed",
                 implementation_change="not_evaluated", whole_specification="not_evaluated",
                 history_sha256=history.digest, catalog_sha256=projection.report["catalog_sha256"],
@@ -160,6 +132,9 @@ def review(history, projection, root=None):
                 stronger_checks=[dict(id=r["id"], acceptance=r["acceptance"])
                                  for r in projection.report["scenarios"] if r["acceptance"] == "/acceptance/1"],
                 question="Допустимо ли начать с неверного кадра и исправить позицию до возврата из resume()?")
+    report["review"] = resume_readings.assess(report, projection, witness, position_attempts)
+    report["review"]["sources"]["intent"] = intent or dict(status="unavailable", change_approval="not_inferred")
+    return report
 
 
 def render(report):
@@ -193,7 +168,7 @@ def render(report):
     lines.extend(["", "**Вопрос владельцу.** " + report["question"], "",
                   f"**{NODE}#{POINTER}** · `{POSITION}`. [First]({first_rule}) проверяет первый кадр после resume. "
                   f"[Гипотеза Any из предложения 0016]({any_rule}) допускает любой подходящий кадр этой операции до возврата.",
-                  "", "Совпадение на первом кадре всегда удовлетворяет Any. "
+                  "", "Если первый кадр подходит, он уже даёт пример для Any. "
                   "Для обоих правил берём известную позицию этого видео в текущем сеансе, включая ноль, "
                   f"иначе позицию API. Допуск ±{report['inclusive_ms']} мс включительно. Другой ролик не подходит.",
                   "", "Более строгие проверки первого кадра сохраняются в /acceptance/1 — " +
@@ -220,4 +195,4 @@ def render(report):
                   "", "Обе оценки относятся к одной записи. Намерение автора требует подтверждения. "
                   "Изменения реализации и всей спецификации здесь не оценивались.",
                   "", "`provider_reported` · `bdd_verdict=not_evaluated` · `admission=not_evaluated`", ""])
-    return "\n".join(lines)
+    return "\n".join(lines) + resume_readings.render(report)

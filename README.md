@@ -63,8 +63,9 @@ These are operator-owned settings, never instructions loaded from a PR.
   history can still be read separately. Both commands run offline and keep
   gaps in the evidence visible.
 - [Player.resume() semantic diff](SPECS/38-player-semantic-diff.md) searches
-  one recording for a wrong first frame followed by a matching frame. It
-  compares the current requirement with a hypothetical wording change.
+  retained observations for examples that distinguish the adopted criterion
+  from proposed edits. A missing priority example produces reviewable Swift.
+  An operator can import one additional observation without replaying the player.
 - [Hypercode model](architecture/README.md): readable `.hc` structure and
   context-resolved `.hcs` configuration.
 - [Implementation workplan](workplan.md).

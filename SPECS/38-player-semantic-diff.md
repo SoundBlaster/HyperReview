@@ -5,8 +5,9 @@
 Run `semantic-diff` on a single local PlayerResume experiment. The
 [Hypercode IR diff](11-compiled-preview.md) examines structure. [Outcome
 comparison](37-outcome-revisions.md) pairs independent executions across
-revisions. This command keeps every recorded verdict and varies only
-which presentation counts. The experiment runs once.
+revisions. This command keeps every recorded verdict and evaluates the
+readings on the same attempt. The original First/Any summary still
+isolates which presentation counts.
 
 Two interpretations were chosen by hand for
 `player.resume.preserves-position` in `fp.speclink.player.resume`.
@@ -65,8 +66,10 @@ paths. A supplied archive must match throughout.
 
 Omit `--journal-root` after the archive expires. The provider's recorded
 First match already satisfies Any. A history alone lacks later frames,
-so a violation leaves Any unknown. Recompute neither media identity nor
-source from the play argument.
+so a violation leaves Any and Any exact unknown. A failed First also fails
+exact First at the same target. An exact match on that first frame would
+fall within the original ±500 ms. This inference leaves the failure cause
+open. The play argument cannot supply media identity or the saved API input.
 
 ## HR-HISTORY-010 · Read the witness
 
@@ -93,3 +96,108 @@ owner whether a delayed correction should count. This is a local
 `provider_reported` comparison with `bdd_verdict=not_evaluated` and
 `admission=not_evaluated`. Implementation changes, user perception and
 the effect on the entire specification require independent evidence.
+
+## HR-HISTORY-011 · Review a clause at its original address
+
+[0057](https://github.com/0al-spec/SpecLink/blob/4ffe6841ffa9d938ad9f2e2f0db928aad9808e14/.specgraph-workspace/specs/nodes/SPECLINK-SPEC-0057.yaml)
+defines this review. The adopted obligation remains in 0052. The
+`review` section pairs its wording with proposal 0016 and the
+[M11 controls](https://github.com/0al-spec/SpecLink/blob/2f0414695dfa76add9e14027ddd7fc0ea6c82c58/.specgraph-workspace/docs/proposals/0017-swiftproof-roadmap.md#L65-L97).
+Alternative readings remain hypotheses pending owner confirmation.
+Both inherit the same passport, criterion, pointer and existing scenarios.
+An ambiguous address or substituted or reordered step aborts comparison.
+The JSON retains ordered step digests alongside the stable IDs.
+
+| Column | Edit relative to the adopted First reading |
+|---|---|
+| `selector` | Accept any matching presentation in this operation |
+| `tolerance` | Require an exact position on First to isolate the tolerance edit |
+| `combined` | Require any exact match |
+| `position` | Give saved API time priority, keeping First and its ±500 ms band |
+
+An observation of 41.5 s at target 42 s satisfies First at the inclusive
+limit. Rejecting Any exact additionally needs a complete window. Only
+explicitly closed synthetic controls assert completeness. Controls stay
+outside the observation count. Each original attempt keeps the first-frame
+finding and its links including the stricter regression check.
+
+To link local author evidence, pass `--intent-sources FILE` and
+`--intent-sha256 PIN` through an independent channel. The trusted
+SpecLink `Experiments/ResumePriority/intent.py` reader can display exact
+wording locally with `--show-words`. HyperReview accepts the digest-only
+projection of five ordered revisions. It rejects extra fields and foreign
+addresses. Omission leaves local attribution unavailable. Intent and
+permission to change the requirement remain open in both modes.
+
+## HR-HISTORY-012 · Separate two position sources
+
+Search all authorized attempts before requesting work. For
+`review.priority_example.state=already_distinguished`, read the observed
+differences in `review.relations.position`. The original matrix already
+includes a known zero. `review.retained_position_search.inputs` separates
+equal known and saved positions from missing inputs. An export alone
+lacks these independently recorded inputs.
+
+For a **local probe** over a narrower authorized inventory, add
+`--position-attempt "$ATTEMPT_SHA256"` once per enabled attempt. Copy full
+values from `attempts[].attempt` of the verified run. Choose the inventory
+before interpreting the new observation. Each supplied digest must match
+one active attempt in this exact recording. Export-only mode, repeated
+IDs, prefixes, disabled attempts and foreign IDs fail closed.
+
+This selection affects only the search for a missing priority probe.
+The original table, counts, observed differences and complete recording
+stay visible. For example a retained recovery with both inputs at 42 s
+cannot distinguish the priority. In the same recording a known zero
+can already distinguish it. Report the local gap together with that
+full-recording difference. The local gap supplies no equivalence claim.
+
+* `review.retained_position_search` lists all original attempts.
+* `review.position_scope.retained` lists selected IDs in recording order,
+  their count, agreement, differences and unresolved facts.
+* `review.position_scope.with_targeted` adds the same separate Swift
+  reading to that search when supplied. Pass the same selection on replay.
+
+When a witness is missing, inspect `resume-priority.swift` in the private
+bundle. Its state is `unexecuted`. Review the exact bytes, both expectations
+and the companion runner in a trusted SpecLink checkout. Record the source
+SHA-256 before execution. The runner checks its own fixed source and observes
+the first presentation. Use fresh absolute private paths outside the repo.
+
+```sh
+python3 -B Experiments/ResumePriority/m11.py run \
+  --example "$BUNDLE/resume-priority.swift" \
+  --reviewed-example-sha256 "$REVIEWED_EXAMPLE_SHA256" \
+  --output "$PROBE" --scratch-path "$SCRATCH" --cache-path "$CACHE"
+```
+
+Keep the result digest from the trusted run. Repeat the original
+`semantic-diff` invocation with the same export, pins and optional
+archive, adding all three arguments.
+
+```sh
+  --witness "$PROBE/witness.json" --witness-sha256 "$WITNESS_SHA256" \
+  --reviewed-example-sha256 "$REVIEWED_EXAMPLE_SHA256"
+```
+
+HyperReview requires the operator's two independent pins. The reader
+consumes values only. It never dispatches the example or follows commands
+in data. The original `attempts` remain intact. One separate Swift
+observation appears in `review.targeted` and in the comparison table.
+Its operation and artifact identify its own scope. Given known zero for
+this video and session and a saved 42 s, both expectations precede the
+observation. Replaying identical inputs reconstructs that same single
+row and adds no execution. Independent revision comparisons continue
+through `outcome-diff`, including the original node and reuse checks.
+The targeted observation keeps its own source revision and artifact.
+The operator checks the separate runner plan and measured sources.
+A valid frame of another video in this operation is a recorded failure
+of the requested video condition. A foreign operation cannot supply a frame.
+
+`attempt_count` counts original rows, including disabled cases. The input
+type remains in `observations`. Under `review`, `retained_attempts` counts
+the original rows and `attempt_count` includes the optional additional
+row. `enabled_attempts` and `unavailable_attempts` partition this total.
+Within enabled attempts, `observed_first_frames` counts known First findings
+and `unknown_first_frames` counts the remaining gaps. A later presentation
+cannot fill a missing First. The export-only mode uses provider findings.

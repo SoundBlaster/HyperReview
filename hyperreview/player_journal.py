@@ -103,7 +103,9 @@ def _observe(journal, case, claim, enabled, seen):
             time = _frame(frame, slot, journal["operation"], time)
             frames.append(dict(slot=slot, same_media=frame["media"] == case["media"], ms=frame["positionMS"]))
     require(journal.get("frame", {}).get("positionMS") == claim["effect"], "first_frame_mismatch")
-    return dict(target_source=source, decision_source=journal["source"], frames=frames)
+    # Keep pre-decision inputs, including zero. The consumer argument is not an oracle.
+    return dict(target_source=source, decision_source=journal["source"], api_ms=case["apiMS"],
+                known_ms=claim["expected"] if source == "player" else None, frames=frames)
 
 
 def read(root, history, sources):
@@ -145,9 +147,10 @@ def read(root, history, sources):
                     and journal["attempt"] == case["attempt"] and _identity(journal["operation"], seen) == claim["operation"]
                     and journal["operation"] == scope["operation"] and journal["freshProcess"] is True
                     and journal["build"] == event["build"]
-                    and journal["enabled"] is event["enabled"] and journal["media"] == case["media"]
+                    and journal["enabled"] is event["enabled"] and journal["media"] == case["media"] in TAGS
                     and count(journal["apiMS"]) == case["apiMS"] and journal["mode"] == case["mode"],
                     "foreign_player_operation")
             _identity(journal["session"], seen)
-            yield _observe(journal, case, claim, event["enabled"], seen)
+            facts = _observe(journal, case, claim, event["enabled"], seen)
+            yield dict(facts, requested_media=case["media"], session_scope="fresh_process")
     require(next(evidence, None) is None, "extra_player_evidence")

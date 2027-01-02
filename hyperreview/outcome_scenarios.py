@@ -105,6 +105,7 @@ class Projection:
     report: dict
     declaration_hashes: dict[str, str]
     catalog_inputs: dict[str, str]
+    ordered_steps: dict[str, tuple[str, ...]]
 
 
 def load(history: History, scenarios, pin, catalog, *, validate_catalog=None):
@@ -129,7 +130,8 @@ def load(history: History, scenarios, pin, catalog, *, validate_catalog=None):
                   attempt_count=expected["attempt_count"], unmapped=[a["attempt"] for a in expected["unmapped"]],
                   unobserved_criteria=expected["unobserved_criteria"])
     declarations = {r["id"]: sha(encoded([r["title"], r["steps"]])) for r in catalog["scenarios"]}
-    return Projection(report, declarations, expected["catalog_inputs"])
+    steps = {row["id"]: tuple(sha(encoded(step)) for step in row["steps"]) for row in catalog["scenarios"]}
+    return Projection(report, declarations, expected["catalog_inputs"], steps)
 
 
 def attach(side, projection):
